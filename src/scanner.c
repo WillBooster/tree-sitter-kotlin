@@ -1439,10 +1439,12 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     return true;
                 }
 
-                // In a class body, `constructor` starts a secondary constructor, and in a `when`'s braces an entry;
-                // elsewhere, a statement only where a variable named `constructor` is accessed or assigned. Past
-                // `MAX_FRAMES`, where the frames are lost, it is taken as a member.
+                // The surrounding member frame also contains the header of a nested class.
                 if (index == 5) {
+                    if (!error_recovery && valid_symbols[PRIMARY_CONSTRUCTOR_POSITION]) {
+                        return !skip_whitespace_and_comments(lexer, true) || lexer->lookahead != '(';
+                    }
+                    // Outside a member or entry, only an access or assignment starts a new statement.
                     while (is_space(lexer->lookahead)) {
                         skip(lexer);
                     }
