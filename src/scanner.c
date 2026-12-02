@@ -152,32 +152,23 @@ static const char DECLARATION_KEYWORDS[][MAX_WORD_SIZE] = {
     "fun", "val", "var", "class", "interface", "object", "typealias", "",
 };
 
-static bool in_ranges(int32_t c, const uint32_t ranges[][2], size_t count) {
-    size_t low = 0;
-    size_t high = count;
-    while (low < high) {
-        size_t middle = (low + high) / 2;
-        if ((uint32_t)c < ranges[middle][0]) {
-            high = middle;
-        } else if ((uint32_t)c > ranges[middle][1]) {
-            low = middle + 1;
-        } else {
-            return true;
-        }
-    }
-    return false;
-}
+static uint32_t unicode_name_flags(int32_t c);
 
-// Tells a letter as Kotlin identifiers use it (\p{L}), which `iswalpha` does only for ASCII in the C locale.
 static bool is_letter(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_ascii_alpha(c)
-                              : in_ranges(c, LETTER_RANGES, sizeof(LETTER_RANGES) / sizeof(LETTER_RANGES[0]));
+    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : (unicode_name_flags(c) & NAME_LETTER_FLAG) != 0;
 }
 
-// Tells a character that continues a name in a string template (`[\p{L}_\p{Nd}]`).
 static bool is_template_name_part(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_'
-                              : in_ranges(c, NAME_PART_RANGES, sizeof(NAME_PART_RANGES) / sizeof(NAME_PART_RANGES[0]));
+    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_' : (unicode_name_flags(c) & NAME_PART_FLAG) != 0;
+}
+
+static uint32_t unicode_name_flags(int32_t c) {
+    uint32_t block = (uint32_t)c / NAME_BLOCK_LENGTH;
+    uint32_t page = block / NAME_BLOCKS_PER_PAGE;
+    if (page >= sizeof(NAME_PAGE_IDS) / sizeof(NAME_PAGE_IDS[0])) return 0;
+    uint32_t page_id = NAME_PAGE_IDS[page];
+    uint32_t block_id = NAME_BLOCK_IDS[page_id * NAME_BLOCKS_PER_PAGE + block % NAME_BLOCKS_PER_PAGE];
+    return NAME_BLOCKS[block_id] >> (((uint32_t)c % NAME_BLOCK_LENGTH) * NAME_BITS_PER_CHARACTER);
 }
 
 static inline bool is_identifier_start(int32_t c) { return is_letter(c) || c == '_'; }

@@ -4,15 +4,16 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const letterFlag = 1;
+const namePartFlag = 2;
+const bitsPerCharacter = 2;
+const blockLength = 32 / bitsPerCharacter;
+const blocksPerPage = 16;
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const parserSource = await readFile(path.join(root, 'src/parser.c'), 'utf8');
 const lexTable = parseLexTable(parserSource);
 const { startState, loopState } = findTemplateNameStates(lexTable);
-
-const tables = [
-  formatRangeTable('LETTER_RANGES', lexTable, (cls) => acceptsTemplateNameFrom(lexTable, startState, cls)),
-  formatRangeTable('NAME_PART_RANGES', lexTable, (cls) => transitionsToState(lexTable, loopState, cls, loopState)),
-].join('');
 
 await writeFile(
   path.join(root, 'src/letter_ranges.h'),
@@ -22,7 +23,16 @@ await writeFile(
 
 #include <stdint.h>
 
-${tables}#endif
+#define NAME_LETTER_FLAG ${letterFlag}u
+#define NAME_PART_FLAG ${namePartFlag}u
+#define NAME_BITS_PER_CHARACTER ${bitsPerCharacter}u
+#define NAME_BLOCK_LENGTH ${blockLength}u
+#define NAME_BLOCKS_PER_PAGE ${blocksPerPage}u
+
+// Pages share block IDs. Each block packs the letter and continuation flags for 16 code points.
+${formatNameTables(lexTable, startState, loopState)}
+
+#endif
 `
 );
 
@@ -99,31 +109,81 @@ function matchTemplateStartState(table, state, underscoreClass, digitClass) {
 }
 
 /**
- * @param {string} name
  * @param {ReturnType<typeof parseLexTable>} table
- * @param {(cls: number) => boolean} predicate
+ * @param {number} startState
+ * @param {number} loopState
  */
-function formatRangeTable(name, table, predicate) {
-  /** @type {string[]} */
-  const lines = [`static const uint32_t ${name}[][2] = {`];
-  let runStart = -1;
-  let prevEnd = -1;
-  for (let index = 0; index < table.unicodeRanges; index++) {
-    const lo = index === 0 ? 0x80 : readU32(table.words, table.unicodeEndsOffset + (index - 1) * 2) + 1;
-    const hi = readU32(table.words, table.unicodeEndsOffset + index * 2);
-    const cls = table.words[table.unicodeClassesOffset + index] ?? 0xff_ff;
-    if (predicate(cls)) {
-      if (runStart < 0) runStart = lo;
-      prevEnd = hi;
-    } else if (runStart >= 0) {
-      lines.push(`    {0x${runStart.toString(16)}, 0x${prevEnd.toString(16)}},`);
-      runStart = -1;
+function formatNameTables(table, startState, loopState) {
+  const words = new Uint32Array(0x11_00_00 / blockLength);
+  let start = 0x80;
+  let limit = 0;
+  for (let i = 0; i < table.unicodeRanges; i++) {
+    const end = readU32(table.words, table.unicodeEndsOffset + i * 2) + 1;
+    const cls = table.words[table.unicodeClassesOffset + i];
+    assert.ok(cls !== undefined);
+    const letter = acceptsTemplateNameFrom(table, startState, cls);
+    const part = transitionsToState(table, loopState, cls, loopState);
+    const value = Number(letter) * letterFlag + Number(part) * namePartFlag;
+    if (value) {
+      for (let cp = start; cp < end; cp++) {
+        const block = Math.floor(cp / blockLength);
+        words[block] = (words[block] ?? 0) | (value << ((cp % blockLength) * bitsPerCharacter));
+      }
+      limit = Math.ceil(end / blockLength);
     }
+    start = end;
   }
-  if (runStart >= 0) {
-    lines.push(`    {0x${runStart.toString(16)}, 0x${prevEnd.toString(16)}},`);
+  return formatPages(words, limit);
+}
+
+/**
+ * @param {Uint32Array} words
+ * @param {number} limit
+ */
+function formatPages(words, limit) {
+  /** @type {Map<number, number>} */
+  const blocks = new Map();
+  /** @type {Map<string, number>} */
+  const pages = new Map();
+  const pageBlocks = [];
+  const directory = [];
+  for (let start = 0; start < limit; start += blocksPerPage) {
+    const ids = Array.from(words.subarray(start, start + blocksPerPage), (word) => intern(blocks, word));
+    const key = ids.join(',');
+    if (!pages.has(key)) pageBlocks.push(...ids);
+    directory.push(intern(pages, key));
   }
-  lines.push('};', '', '');
+  return [
+    formatWords('NAME_PAGE_IDS', directory, pages.size <= 256 ? 8 : 16),
+    formatWords('NAME_BLOCK_IDS', pageBlocks, blocks.size <= 256 ? 8 : blocks.size <= 65_536 ? 16 : 32),
+    formatWords('NAME_BLOCKS', [...blocks.keys()], 32),
+  ].join('\n\n');
+}
+
+/**
+ * @template T
+ * @param {Map<T, number>} ids
+ * @param {T} key
+ */
+function intern(ids, key) {
+  const existing = ids.get(key);
+  if (existing !== undefined) return existing;
+  const id = ids.size;
+  ids.set(key, id);
+  return id;
+}
+
+/**
+ * @param {string} name
+ * @param {number[]} words
+ * @param {number} width
+ */
+function formatWords(name, words, width) {
+  const lines = [`static const uint${width}_t ${name}[] = {`];
+  for (let i = 0; i < words.length; i += 12) {
+    lines.push(`    ${words.slice(i, i + 12).join(', ')},`);
+  }
+  lines.push('};');
   return lines.join('\n');
 }
 
