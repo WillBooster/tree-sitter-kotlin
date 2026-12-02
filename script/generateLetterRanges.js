@@ -4,6 +4,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const letterFlag = 1;
+const namePartFlag = 2;
+const rangeEndShift = 2;
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const parserSource = await readFile(path.join(root, 'src/parser.c'), 'utf8');
 const lexTable = parseLexTable(parserSource);
@@ -17,6 +21,11 @@ await writeFile(
 
 #include <stdint.h>
 
+#define NAME_LETTER_FLAG ${letterFlag}u
+#define NAME_PART_FLAG ${namePartFlag}u
+#define NAME_RANGE_END_SHIFT ${rangeEndShift}u
+
+// Each word ends a consecutive range. The last range ends at U+10FFFF.
 ${formatNameRanges(lexTable, startState, loopState)}
 
 #endif
@@ -108,9 +117,9 @@ function formatNameRanges(table, startState, loopState) {
     const cls = table.words[table.unicodeClassesOffset + index] ?? 0xff_ff;
     const letter = acceptsTemplateNameFrom(table, startState, cls);
     const part = transitionsToState(table, loopState, cls, loopState);
-    const flags = Number(letter) | (Number(part) << 1);
+    const flags = (letter ? letterFlag : 0) | (part ? namePartFlag : 0);
     if (flags === previousFlags) lines.pop();
-    lines.push(`    0x${((end << 2) | flags).toString(16)},`);
+    lines.push(`    0x${((end << rangeEndShift) | flags).toString(16)},`);
     previousFlags = flags;
   }
   lines.push('};');

@@ -155,11 +155,11 @@ static const char DECLARATION_KEYWORDS[][MAX_WORD_SIZE] = {
 static uint32_t unicode_name_flags(int32_t c);
 
 static bool is_letter(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : (unicode_name_flags(c) & 1u) != 0;
+    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : (unicode_name_flags(c) & NAME_LETTER_FLAG) != 0;
 }
 
 static bool is_template_name_part(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_' : (unicode_name_flags(c) & 2u) != 0;
+    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_' : (unicode_name_flags(c) & NAME_PART_FLAG) != 0;
 }
 
 static uint32_t unicode_name_flags(int32_t c) {
@@ -168,7 +168,7 @@ static uint32_t unicode_name_flags(int32_t c) {
     size_t high = sizeof(NAME_RANGE_ENDS) / sizeof(NAME_RANGE_ENDS[0]) - 1;
     while (low < high) {
         size_t middle = (low + high) / 2;
-        if ((NAME_RANGE_ENDS[middle] >> 2) < (uint32_t)c) low = middle + 1;
+        if ((NAME_RANGE_ENDS[middle] >> NAME_RANGE_END_SHIFT) < (uint32_t)c) low = middle + 1;
         else high = middle;
     }
     return NAME_RANGE_ENDS[low];

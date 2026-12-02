@@ -4,6 +4,11 @@
 
 #include <stdint.h>
 
+#define NAME_LETTER_FLAG 1u
+#define NAME_PART_FLAG 2u
+#define NAME_RANGE_END_SHIFT 2u
+
+// Each word ends a consecutive range. The last range ends at U+10FFFF.
 static const uint32_t NAME_RANGE_ENDS[] = {
     0x2a4,
     0x2ab,
