@@ -163,17 +163,12 @@ static bool is_template_name_part(int32_t c) {
 }
 
 static uint32_t unicode_name_flags(int32_t c) {
-    if ((uint32_t)c > 0x10ffffu) return 0;
-    uint32_t block = (uint32_t)c >> NAME_BLOCK_SHIFT;
-    uint32_t offset = (uint32_t)c & ((1u << NAME_BLOCK_SHIFT) - 1u);
-    size_t low = NAME_BLOCK_OFFSETS[block];
-    size_t high = NAME_BLOCK_OFFSETS[block + 1] - 1u;
-    while (low < high) {
-        size_t middle = (low + high) / 2;
-        if ((NAME_RANGE_ENDS[middle] >> NAME_RANGE_END_SHIFT) < offset) low = middle + 1;
-        else high = middle;
-    }
-    return NAME_RANGE_ENDS[low];
+    uint32_t block = (uint32_t)c / NAME_BLOCK_LENGTH;
+    uint32_t page = block / NAME_BLOCKS_PER_PAGE;
+    if (page >= sizeof(NAME_PAGE_IDS) / sizeof(NAME_PAGE_IDS[0])) return 0;
+    uint32_t page_id = NAME_PAGE_IDS[page];
+    uint32_t block_id = NAME_BLOCK_IDS[page_id * NAME_BLOCKS_PER_PAGE + block % NAME_BLOCKS_PER_PAGE];
+    return NAME_BLOCKS[block_id] >> (((uint32_t)c % NAME_BLOCK_LENGTH) * NAME_BITS_PER_CHARACTER);
 }
 
 static inline bool is_identifier_start(int32_t c) { return is_letter(c) || c == '_'; }
