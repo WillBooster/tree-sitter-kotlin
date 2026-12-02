@@ -152,32 +152,26 @@ static const char DECLARATION_KEYWORDS[][MAX_WORD_SIZE] = {
     "fun", "val", "var", "class", "interface", "object", "typealias", "",
 };
 
-static bool in_ranges(int32_t c, const uint32_t ranges[][2], size_t count) {
+static uint32_t unicode_name_flags(int32_t c);
+
+static bool is_letter(int32_t c) {
+    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : (unicode_name_flags(c) & 1u) != 0;
+}
+
+static bool is_template_name_part(int32_t c) {
+    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_' : (unicode_name_flags(c) & 2u) != 0;
+}
+
+static uint32_t unicode_name_flags(int32_t c) {
+    if ((uint32_t)c > 0x10ffffu) return 0;
     size_t low = 0;
-    size_t high = count;
+    size_t high = sizeof(NAME_RANGE_ENDS) / sizeof(NAME_RANGE_ENDS[0]) - 1;
     while (low < high) {
         size_t middle = (low + high) / 2;
-        if ((uint32_t)c < ranges[middle][0]) {
-            high = middle;
-        } else if ((uint32_t)c > ranges[middle][1]) {
-            low = middle + 1;
-        } else {
-            return true;
-        }
+        if ((NAME_RANGE_ENDS[middle] >> 2) < (uint32_t)c) low = middle + 1;
+        else high = middle;
     }
-    return false;
-}
-
-// Tells a letter as Kotlin identifiers use it (\p{L}), which `iswalpha` does only for ASCII in the C locale.
-static bool is_letter(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_ascii_alpha(c)
-                              : in_ranges(c, LETTER_RANGES, sizeof(LETTER_RANGES) / sizeof(LETTER_RANGES[0]));
-}
-
-// Tells a character that continues a name in a string template (`[\p{L}_\p{Nd}]`).
-static bool is_template_name_part(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_'
-                              : in_ranges(c, NAME_PART_RANGES, sizeof(NAME_PART_RANGES) / sizeof(NAME_PART_RANGES[0]));
+    return NAME_RANGE_ENDS[low];
 }
 
 static inline bool is_identifier_start(int32_t c) { return is_letter(c) || c == '_'; }
