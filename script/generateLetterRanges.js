@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const letterFlag = 1;
 const namePartFlag = 2;
 const rangeEndShift = 2;
+const blockShift = 12;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const parserSource = await readFile(path.join(root, 'src/parser.c'), 'utf8');
@@ -24,8 +25,9 @@ await writeFile(
 #define NAME_LETTER_FLAG ${letterFlag}u
 #define NAME_PART_FLAG ${namePartFlag}u
 #define NAME_RANGE_END_SHIFT ${rangeEndShift}u
+#define NAME_BLOCK_SHIFT ${blockShift}u
 
-// Each word ends a consecutive range. The last range ends at U+10FFFF.
+// Range endpoints are inclusive offsets within their block.
 ${formatNameRanges(lexTable, startState, loopState)}
 
 #endif
@@ -110,17 +112,41 @@ function matchTemplateStartState(table, state, underscoreClass, digitClass) {
  * @param {number} loopState
  */
 function formatNameRanges(table, startState, loopState) {
-  const lines = ['static const uint32_t NAME_RANGE_ENDS[] = {'];
-  let previousFlags;
-  for (let index = 0; index < table.unicodeRanges; index++) {
-    const end = readU32(table.words, table.unicodeEndsOffset + index * 2);
-    const cls = table.words[table.unicodeClassesOffset + index] ?? 0xff_ff;
-    const letter = acceptsTemplateNameFrom(table, startState, cls);
-    const part = transitionsToState(table, loopState, cls, loopState);
-    const flags = (letter ? letterFlag : 0) | (part ? namePartFlag : 0);
-    if (flags === previousFlags) lines.pop();
-    lines.push(`    0x${((end << rangeEndShift) | flags).toString(16)},`);
-    previousFlags = flags;
+  const blockSize = 1 << blockShift;
+  const offsets = [];
+  const ranges = [];
+  let index = 0;
+  for (let block = 0; block < 0x11_00_00; block += blockSize) {
+    offsets.push(ranges.length);
+    const blockEnd = block + blockSize - 1;
+    let previousFlags;
+    for (;;) {
+      const end = readU32(table.words, table.unicodeEndsOffset + index * 2);
+      const cls = table.words[table.unicodeClassesOffset + index];
+      assert.ok(cls !== undefined && index < table.unicodeRanges);
+      const letter = acceptsTemplateNameFrom(table, startState, cls);
+      const part = transitionsToState(table, loopState, cls, loopState);
+      const flags = Number(letter) * letterFlag + Number(part) * namePartFlag;
+      if (flags === previousFlags) ranges.pop();
+      ranges.push(((Math.min(end, blockEnd) - block) << rangeEndShift) | flags);
+      previousFlags = flags;
+      if (end <= blockEnd) index++;
+      if (end >= blockEnd) break;
+    }
+  }
+  offsets.push(ranges.length);
+  assert.ok(ranges.length <= 0xff_ff);
+  return [formatWords('NAME_BLOCK_OFFSETS', offsets), formatWords('NAME_RANGE_ENDS', ranges)].join('\n\n');
+}
+
+/**
+ * @param {string} name
+ * @param {number[]} words
+ */
+function formatWords(name, words) {
+  const lines = [`static const uint16_t ${name}[] = {`];
+  for (let i = 0; i < words.length; i += 12) {
+    lines.push(`    ${words.slice(i, i + 12).join(', ')},`);
   }
   lines.push('};');
   return lines.join('\n');

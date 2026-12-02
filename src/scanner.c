@@ -164,11 +164,13 @@ static bool is_template_name_part(int32_t c) {
 
 static uint32_t unicode_name_flags(int32_t c) {
     if ((uint32_t)c > 0x10ffffu) return 0;
-    size_t low = 0;
-    size_t high = sizeof(NAME_RANGE_ENDS) / sizeof(NAME_RANGE_ENDS[0]) - 1;
+    uint32_t block = (uint32_t)c >> NAME_BLOCK_SHIFT;
+    uint32_t offset = (uint32_t)c & ((1u << NAME_BLOCK_SHIFT) - 1u);
+    size_t low = NAME_BLOCK_OFFSETS[block];
+    size_t high = NAME_BLOCK_OFFSETS[block + 1] - 1u;
     while (low < high) {
         size_t middle = (low + high) / 2;
-        if ((NAME_RANGE_ENDS[middle] >> NAME_RANGE_END_SHIFT) < (uint32_t)c) low = middle + 1;
+        if ((NAME_RANGE_ENDS[middle] >> NAME_RANGE_END_SHIFT) < offset) low = middle + 1;
         else high = middle;
     }
     return NAME_RANGE_ENDS[low];
