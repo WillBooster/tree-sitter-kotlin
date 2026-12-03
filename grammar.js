@@ -918,7 +918,8 @@ module.exports = grammar({
     // The scanner puts no separator before an `else` other than `else ->`, since it cannot tell whether an `if` at the
     // end of a statement body takes it. As in Kotlin, such an `if` takes it, `if_expression` being right-associative, and
     // otherwise the `else` starts the next entry, so a statement body needs no separator before an entry that starts so.
-    _unseparated_when_entry: ($) => whenEntry($, whenEntryHead($), field('body', $.statement)),
+    // A semicolon before such an `else` is likewise the literal `;`, which `if_expression` takes first.
+    _unseparated_when_entry: ($) => whenEntry($, whenEntryHead($), seq(field('body', $.statement), optional(';'))),
 
     // Unlike `repeat`, this right recursion lets a separator follow every statement body that `else` may follow, so the
     // parse states of those bodies merge with those of other statements instead of duplicating every expression state.
@@ -928,7 +929,7 @@ module.exports = grammar({
         seq(alias($._unseparated_else_when_entry, $.when_entry), $._else_when_entries)
       ),
 
-    _unseparated_else_when_entry: ($) => whenEntry($, 'else', field('body', $.statement)),
+    _unseparated_else_when_entry: ($) => whenEntry($, 'else', seq(field('body', $.statement), optional(';'))),
 
     _else_when_entry: ($) => whenEntry($, 'else', whenEntryBody($)),
 

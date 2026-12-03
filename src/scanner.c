@@ -53,6 +53,9 @@ enum TokenType {
     ACCESSOR_PARAMETERS_POSITION,
 };
 
+// The grammar's literal `;`, which the scanner leaves to the lexer.
+#define LITERAL_SEMICOLON (-2)
+
 #define MAX_WORD_SIZE 16
 
 static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
@@ -982,7 +985,7 @@ static bool scan_import_end(TSLexer *lexer);
 
 static bool scan_member_annotation(TSLexer *lexer, bool skip_chars);
 static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
-static bool scan_accessor_after_separator(TSLexer *lexer, const bool *valid_symbols);
+static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool can_separate_accessors);
 
 static bool scan_else_arrow(TSLexer *lexer);
 
@@ -1194,9 +1197,13 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
     if ((valid_symbols[SEMI] || can_separate_accessors) && lexer->lookahead == ';') {
         advance(lexer);
         lexer->mark_end(lexer);
-        if (can_separate_accessors && scan_accessor_after_separator(lexer, valid_symbols)) return true;
+        int token = error_recovery ? -1 : token_after_semicolon(lexer, valid_symbols, can_separate_accessors);
+        if (token >= 0) {
+            lexer->result_symbol = (TSSymbol)token;
+            return true;
+        }
         lexer->result_symbol = SEMI;
-        return valid_symbols[SEMI];
+        return valid_symbols[SEMI] && token != LITERAL_SEMICOLON;
     }
 
     if (valid_symbols[SEMI]) {
@@ -1829,22 +1836,38 @@ static const char FOLLOWING_EXPRESSION_KEYWORDS[][MAX_WORD_SIZE] = {
 static int step_following_statement(TSLexer *lexer, bool *companion);
 static bool skip_member_annotations(TSLexer *lexer, bool skip_chars);
 static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);
-// code-gauge-allow functionCognitiveComplexity -- each exit distinguishes a Kotlin separator or accessor prefix.
-static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols) {
+static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols, bool initial, char word[MAX_WORD_SIZE]);
+
+// Classifies a semicolon by what follows it: an accessor separator, `LITERAL_SEMICOLON`, or -1 for `SEMI`.
+static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool can_separate_accessors) {
     // After a property semicolon, a newline before the next token ends the property. A newline inside a
     // block comment does not count, and an annotation on the same line may itself continue onto later lines.
-    bool initial = valid_symbols[INITIAL_ACCESSOR_SEPARATOR] &&
+    bool initial = can_separate_accessors && valid_symbols[INITIAL_ACCESSOR_SEPARATOR] &&
                    skip_whitespace_and_comments(lexer, false) &&
                    lexer->lookahead != '\n' && lexer->lookahead != '\r';
-    if (!initial && !valid_symbols[GETTER_SEPARATOR] && !valid_symbols[SETTER_SEPARATOR]) return -1;
-    while (skip_whitespace_and_comments(lexer, true)) {
-        if (lexer->lookahead == '@') {
+    char word[MAX_WORD_SIZE] = {0};
+    if (skip_whitespace_and_comments(lexer, true) && lexer->lookahead != '@') {
+        read_following_word(lexer, word);
+        // As in Kotlin, a semicolon before `else`, other than `else ->`, lets an `if` that can take the `else` take
+        // it; otherwise it separates a `when` entry from the `else` entry that follows.
+        if (streq(word, "else")) return scan_else_arrow(lexer) ? -1 : LITERAL_SEMICOLON;
+    }
+    if (!can_separate_accessors || (!initial && !valid_symbols[GETTER_SEPARATOR] && !valid_symbols[SETTER_SEPARATOR])) {
+        return -1;
+    }
+    return accessor_after_separator(lexer, valid_symbols, initial, word);
+}
+
+// `word` is the first word after the semicolon, or empty when an annotation or no word follows it.
+// code-gauge-allow functionCognitiveComplexity -- each exit distinguishes a Kotlin separator or accessor prefix.
+static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols, bool initial, char word[MAX_WORD_SIZE]) {
+    while (word[0] != '\0' || skip_whitespace_and_comments(lexer, true)) {
+        if (word[0] == '\0' && lexer->lookahead == '@') {
             // Outside comments and literals, a semicolon ends an unfinished accessor annotation.
             if (!scan_annotation(lexer, true, true)) return -1;
             continue;
         }
-        char word[MAX_WORD_SIZE] = {0};
-        read_following_word(lexer, word);
+        if (word[0] == '\0') read_following_word(lexer, word);
         if (streq(word, "get") || streq(word, "set")) {
             if (initial) return INITIAL_ACCESSOR_SEPARATOR;
             bool setter = streq(word, "set");
@@ -1852,15 +1875,9 @@ static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols) {
             return valid_symbols[token] && scan_accessor_shape(lexer, setter, true) ? token : -1;
         }
         if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return -1;
+        memset(word, 0, MAX_WORD_SIZE);
     }
     return -1;
-}
-
-static bool scan_accessor_after_separator(TSLexer *lexer, const bool *valid_symbols) {
-    int token = accessor_after_separator(lexer, valid_symbols);
-    if (token < 0) return false;
-    lexer->result_symbol = (TSSymbol)token;
-    return true;
 }
 
 static int classify_following_word(TSLexer *lexer, const char *word, bool companion);
