@@ -2152,3 +2152,153 @@ fun f() {
           (value_arguments
             (value_argument
               (number_literal))))))))
+
+================================================================================
+Semicolons before else
+================================================================================
+
+fun f() {
+    if (a) b(); else c()
+    if (a) { b() }; /* comment */ else { c() }
+    if (a) if (b) c(); else d(); else e()
+    if (a) b();
+    else c()
+    if (a) b(); elsewhere()
+    g(if (a) 1; else 2)
+    when (n) {
+        1 -> if (a) b(); else c()
+        2 -> if (a) b(); else -> c()
+    }
+    when (n) {
+        1 -> b(); else if (a) -> c()
+        else -> d()
+    }
+    when (n) { 1 -> { b() }; else if (a) -> { c() }; else -> d() }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (if_expression
+          (identifier)
+          (call_expression
+            (identifier)
+            (value_arguments))
+          (call_expression
+            (identifier)
+            (value_arguments)))
+        (if_expression
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (value_arguments)))
+          (block_comment)
+          (block
+            (call_expression
+              (identifier)
+              (value_arguments))))
+        (if_expression
+          (identifier)
+          (if_expression
+            (identifier)
+            (call_expression
+              (identifier)
+              (value_arguments))
+            (call_expression
+              (identifier)
+              (value_arguments)))
+          (call_expression
+            (identifier)
+            (value_arguments)))
+        (if_expression
+          (identifier)
+          (call_expression
+            (identifier)
+            (value_arguments))
+          (call_expression
+            (identifier)
+            (value_arguments)))
+        (if_expression
+          (identifier)
+          (call_expression
+            (identifier)
+            (value_arguments)))
+        (call_expression
+          (identifier)
+          (value_arguments))
+        (call_expression
+          (identifier)
+          (value_arguments
+            (value_argument
+              (if_expression
+                (identifier)
+                (number_literal)
+                (number_literal)))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (number_literal)
+            (if_expression
+              (identifier)
+              (call_expression
+                (identifier)
+                (value_arguments))
+              (call_expression
+                (identifier)
+                (value_arguments))))
+          (when_entry
+            (number_literal)
+            (if_expression
+              (identifier)
+              (call_expression
+                (identifier)
+                (value_arguments))))
+          (when_entry
+            (call_expression
+              (identifier)
+              (value_arguments))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (number_literal)
+            (call_expression
+              (identifier)
+              (value_arguments)))
+          (when_entry
+            (parenthesized_expression
+              (identifier))
+            (call_expression
+              (identifier)
+              (value_arguments)))
+          (when_entry
+            (call_expression
+              (identifier)
+              (value_arguments))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (number_literal)
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments))))
+          (when_entry
+            (parenthesized_expression
+              (identifier))
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments))))
+          (when_entry
+            (call_expression
+              (identifier)
+              (value_arguments))))))))
