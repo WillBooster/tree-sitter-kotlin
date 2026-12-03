@@ -36,6 +36,34 @@ test('keeps next-line actual primary constructors and their members attached to 
   }
 });
 
+test('keeps a nested class constructor before a type constraint and a member separator', () => {
+  const parser = new Parser().setLanguage(language);
+  const source = `class Outer {
+  class Nested<T>
+    private constructor(val value: T)
+    where T : Any;
+  val sibling = 1
+  class Plain;
+  constructor()
+}
+`;
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(
+      classesWithPrimaryConstructors(tree.rootNode).map(({ name, constructor }) => [name.text, constructor.text])
+    ).toEqual([['Nested', 'private constructor(val value: T)']]);
+    const nested = tree.rootNode.descendantsOfType('class_declaration')[1]!;
+    expect(nested.descendantsOfType('type_constraints').map((node) => node.text)).toEqual(['where T : Any']);
+    const outer = tree.rootNode.firstNamedChild!;
+    expect(outer.descendantsOfType('secondary_constructor').map((node) => node.text)).toEqual(['constructor()']);
+    expect(outer.descendantsOfType('property_declaration').map((node) => node.text)).toEqual(['val sibling = 1']);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
 test.each([
   '@Marker',
   '@Marker(1)',
