@@ -2173,6 +2173,7 @@ fun f() {
         1 -> b(); else if (a) -> c()
         else -> d()
     }
+    when (n) { 1 -> { b() }; else if (a) -> { c() }; else -> d() }
 }
 
 --------------------------------------------------------------------------------
@@ -2277,6 +2278,26 @@ fun f() {
             (call_expression
               (identifier)
               (value_arguments)))
+          (when_entry
+            (call_expression
+              (identifier)
+              (value_arguments))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (number_literal)
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments))))
+          (when_entry
+            (parenthesized_expression
+              (identifier))
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments))))
           (when_entry
             (call_expression
               (identifier)

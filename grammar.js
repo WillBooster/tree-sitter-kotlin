@@ -1213,5 +1213,9 @@ function whenEntryHead($) {
  * @param {GrammarSymbols} $
  */
 function whenEntryBody($) {
-  return choice(seq(field('body', $.block), optional(sym('_semi'))), seq(field('body', $.statement), sym('_semi')));
+  // The scanner leaves a semicolon before an `else` entry to the literal `;` (see `_unseparated_when_entry`).
+  return choice(
+    seq(field('body', $.block), optional(choice(sym('_semi'), ';'))),
+    seq(field('body', $.statement), sym('_semi'))
+  );
 }
