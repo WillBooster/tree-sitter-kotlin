@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Parses real-world scripts cloned into examples/ and rewrites script/known-failures.txt, the list of
+# Parses real-world Kotlin files cloned into examples/ and rewrites script/known-failures.txt, the list of
 # files that fail to parse. With --check, fails instead when that list would change.
 
 set -euo pipefail
@@ -15,15 +15,28 @@ fi
 # examples/ belong to this script: local changes there are discarded so that the pinned files are parsed.
 # The hosts occasionally answer with a server error, so each fetch is retried in place.
 clone() {
-  local dir=examples/$1
-  if [[ $(git -C "$dir" rev-parse HEAD 2> /dev/null) != "$3" ]]; then
-    if [[ ! -d $dir/.git ]]; then
-      rm -rf "$dir"
-      git init -q "$dir"
+  local dir=examples/$1 url=$2 commit=$3
+  shift 3
+  if [[ $(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) != "$(pwd -P)/$dir" ]]; then
+    rm -rf "$dir"
+    git init -q "$dir"
+  fi
+  if [[ $# -gt 0 ]]; then
+    if git -C "$dir" remote get-url origin > /dev/null 2>&1; then
+      git -C "$dir" remote set-url origin "$url"
+    else
+      git -C "$dir" remote add origin "$url"
     fi
+    git -C "$dir" sparse-checkout set --no-cone "$@"
+    set -- --filter=blob:none origin
+  else
+    set -- "$url"
+  fi
+  if [[ $(git -C "$dir" rev-parse HEAD 2> /dev/null) != "$commit" ]]; then
     local attempt
     for attempt in 1 2 3 4; do
-      if git -C "$dir" fetch -q --depth=1 "$2" "$3"; then
+      if git -C "$dir" fetch -q --depth=1 "$@" "$commit" &&
+        git -C "$dir" checkout -q -f --detach "$commit"; then
         break
       fi
       if [[ $attempt == 4 ]]; then
@@ -31,7 +44,6 @@ clone() {
       fi
       sleep $((attempt * 15))
     done
-    git -C "$dir" checkout -q -f --detach "$3"
   fi
   git -C "$dir" reset -q --hard
   git -C "$dir" clean -q -ffdx
@@ -49,12 +61,25 @@ clone mockk https://github.com/mockk/mockk 6fa9a2dacb79caff913a5121598da5baa0f8b
 clone ort https://github.com/oss-review-toolkit/ort e8ff5f36d7daef693b9c07040b40ac01f2741559
 clone sentry-java https://github.com/getsentry/sentry-java b59e639f5ae48357f55171f8f5ac69f008c6f505
 
+# Apache-2.0
+clone ktor https://github.com/ktorio/ktor c385467d41d3feae2d431a5220e1fd06e680ca53 \
+  '/ktor-server/ktor-server-core/common/src/io/ktor/server/application/**/*.kt' \
+  '/ktor-server/ktor-server-core/common/src/io/ktor/server/routing/**/*.kt' \
+  '/ktor-client/ktor-client-core/common/src/io/ktor/client/engine/**/*.kt' \
+  '/ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/**/*.kt' \
+  '/ktor-client/ktor-client-core/build.gradle.kts'
+# Apache-2.0
+clone kotlinx-coroutines https://github.com/Kotlin/kotlinx.coroutines 8de702c6c9d4767607f43e6228825c60ae1c6841 \
+  '/kotlinx-coroutines-core/common/src/*.kt' '/kotlinx-coroutines-core/common/src/flow/operators/**/*.kt' \
+  '/kotlinx-coroutines-core/jvm/src/**/*.kt' \
+  '/kotlinx-coroutines-core/build.gradle.kts'
+
 files=$(mktemp)
 output=$(mktemp)
 failures=$(mktemp)
 trap 'rm -f "$files" "$output" "$failures"' EXIT
 
-find examples -type f -name '*.kt' -print | LC_ALL=C sort > "$files"
+find examples -type f \( -name '*.kt' -o -path 'examples/ktor/*.kts' -o -path 'examples/kotlinx-coroutines/*.kts' \) -print | LC_ALL=C sort > "$files"
 
 # The CLI exits non-zero whenever a file fails, so the output decides success. `--time` makes it print
 # a line for each file, including files that exceed `--timeout` (2 s), which bounds a runaway parse.
