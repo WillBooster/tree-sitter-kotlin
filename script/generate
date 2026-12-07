@@ -36,26 +36,12 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 131' QUIT
 trap 'exit 143' TERM
-examples="$workspace/examples.z"
-git ls-files -z -- examples > "$examples"
-
-training=(--corpus "$root/test/corpus")
-while IFS= read -r -d '' file; do
-  training+=("$root/$file")
-done < "$examples"
-
 # Keep this loop in the parent shell: signal traps wait for its foreground CLI before restoring sources.
 grammars=$(node -e 'const {grammars} = require("./tree-sitter.json"); console.log([...new Set(grammars.map(({path}) => path ?? "."))].sort().join("\n"));')
 while IFS= read -r grammar; do
   cp -Rp "$grammar/src" "$workspace/src"
   backup="$workspace/src"
   script/tree-sitter generate "$grammar/grammar.js"
-  # Profiling compiles the scanner, so its ranges must match the baseline parser.
-  bun script/generateLetterRanges.js
-  name=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).name)' "$grammar/src/grammar.json")
-  profile="$workspace/$name.json"
-  script/tree-sitter profile --grammar-path "$grammar" --output "$profile" "${training[@]}"
-  script/tree-sitter generate "$grammar/grammar.js" --profile "$profile"
   bun script/generateLetterRanges.js
   if [[ ${1:-} == --build-wasm ]]; then
     script/tree-sitter build --wasm --optimization z "$grammar"
@@ -63,5 +49,3 @@ while IFS= read -r grammar; do
   backup=
   rm -rf "$workspace/src"
 done <<< "$grammars"
-
-mv "$examples" "$root/.tmp/generation-profiles/examples.z"
