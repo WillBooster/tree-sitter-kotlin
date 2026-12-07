@@ -97,7 +97,7 @@ cargo test
 ```
 
 - `script/tree-sitter` runs the `WillBooster/tree-sitter` CLI locked in `Cargo.lock` (`script/runtime-version`). Keep `@willbooster/web-tree-sitter` in `package.json` and `willbooster-tree-sitter` in `Cargo.lock` at the same version.
-- Run `bun run build-wasm` and commit `src/` after changing `grammar.js`, `tree-sitter.json`, `test/corpus/`, or Git-tracked `examples/`. Stage added or removed files under `examples/` with `git add -A examples` before regenerating.
+- Run `bun run build-wasm` and commit `src/` after changing `grammar.js` or `tree-sitter.json`.
 - Run `script/parse-examples` to update `script/known-failures.txt` after a grammar change or a pin update in `script/parse-examples` alters which pinned examples fail to parse.
 
 ### References
