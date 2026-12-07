@@ -4,8 +4,6 @@ import path from 'node:path';
 import { Language, Parser } from '@willbooster/web-tree-sitter';
 import { expect, test } from 'vitest';
 
-import { generationInputMtime } from '../helpers/generationInputs.js';
-
 const Root = path.join(import.meta.dirname, '../..');
 // The Wasm build is the one the package ships.
 const WasmPath = path.join(Root, 'tree-sitter-kotlin.wasm');
@@ -15,11 +13,11 @@ parser.setLanguage(await Language.load(WasmPath));
 
 // The tests load the existing Wasm build, so a check against a stale one would miss an edit that restores the slowdown.
 test('uses a Wasm build built from the current parser', () => {
-  const sources = ['grammar.js', 'src/parser.c', 'src/scanner.c', 'src/tree_sitter/parser.h'].map(
+  const sources = ['tree-sitter.json', 'grammar.js', 'src/parser.c', 'src/scanner.c', 'src/tree_sitter/parser.h'].map(
     (name) => fs.statSync(path.join(Root, name)).mtimeMs
   );
   expect(
-    Math.max(generationInputMtime(Root), ...sources) > fs.statSync(WasmPath).mtimeMs,
+    Math.max(...sources) > fs.statSync(WasmPath).mtimeMs,
     'generation inputs or src/ changed after the Wasm build was built; run `bun run build/ci`'
   ).toBe(false);
 });

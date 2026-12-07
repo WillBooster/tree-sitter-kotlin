@@ -27,7 +27,7 @@ new major versions.
 
 The npm package ships `tree-sitter-kotlin.wasm` for
 [@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter), which runs in Node.js, Bun,
-browsers, and Cloudflare Workers. The supported runtime is `@willbooster/web-tree-sitter` version 26.3.0 through 28.x; the upstream Tree-sitter runtime and WillBooster runtimes prior to 23.1.0 reject this parser.
+browsers, and Cloudflare Workers. The supported runtime is `@willbooster/web-tree-sitter` version 26.3.0 through 28.x or 33.3.1 through 33.x; the upstream Tree-sitter runtime and WillBooster runtimes prior to 23.1.0 reject this parser.
 
 In Node.js and Bun:
 
@@ -72,10 +72,10 @@ The package also ships the node types in `src/node-types.json`.
 
 In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-kotlin) and on
 [willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter), the runtime with the matching ABI that this
-package is tested and fuzzed with. Use version 26.3.0 through 28.x:
+package is tested and fuzzed with. Use version 26.3.0 through 28.x or 33.3.1 through 33.x:
 
 ```sh
-cargo add willbooster-tree-sitter@28.0.0 --rename tree-sitter
+cargo add willbooster-tree-sitter@33.3.1 --rename tree-sitter
 cargo add willbooster-tree-sitter-kotlin --rename tree-sitter-kotlin
 ```
 
@@ -97,7 +97,7 @@ cargo test
 ```
 
 - `script/tree-sitter` runs the `WillBooster/tree-sitter` CLI locked in `Cargo.lock` (`script/runtime-version`). Keep `@willbooster/web-tree-sitter` in `package.json` and `willbooster-tree-sitter` in `Cargo.lock` at the same version.
-- Run `bun run build-wasm` and commit `src/` after changing `grammar.js`, `tree-sitter.json`, `test/corpus/`, or Git-tracked `examples/`. Stage added or removed files under `examples/` with `git add -A examples` before regenerating.
+- Run `bun run build-wasm` and commit `src/` after changing `grammar.js` or `tree-sitter.json`.
 - Run `script/parse-examples` to update `script/known-failures.txt` after a grammar change or a pin update in `script/parse-examples` alters which pinned examples fail to parse.
 
 ### References
