@@ -78007,7 +78007,7 @@ static const uint32_t ts_parse_actions[] = {
   [9575] = REDUCE_RECORD(sym__unseparated_when_entry, 4, 0, 27),
 };
 
-#define LANGUAGE_VERSION 0x5742000e
+#define LANGUAGE_VERSION 0x57420015
 enum ts_external_scanner_symbol_identifiers {
   ts_external_token__destructuring_type_start = 0,
   ts_external_token__semi = 1,
