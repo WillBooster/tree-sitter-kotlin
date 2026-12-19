@@ -51,6 +51,7 @@ enum TokenType {
     GETTER_SEPARATOR,
     SETTER_SEPARATOR,
     ACCESSOR_PARAMETERS_POSITION,
+    NULLABLE_MARKER,
 };
 
 // The grammar's literal `;`, which the scanner leaves to the lexer.
@@ -1019,6 +1020,8 @@ static const char CONSTRUCTOR_WORDS[][MAX_WORD_SIZE] = {
     "constructor", "",
 };
 
+static bool scan_question(TSLexer *lexer, const bool *valid_symbols);
+
 bool tree_sitter_kotlin_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
     return scan((Scanner *)payload, lexer, valid_symbols, false);
 }
@@ -1249,10 +1252,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     return true;
                 }
                 case '?':
-                    if (valid_symbols[Q_DOT]) {
-                        goto q_dot_from_semi;
-                    }
-                    return false;
+                    return scan_question(lexer, valid_symbols);
                 case 'g':
                     if (!error_recovery && valid_symbols[INFIX_GET_IDENTIFIER] && scan_infix_get_identifier(lexer, valid_symbols[GET])) {
                         lexer->result_symbol = INFIX_GET_IDENTIFIER;
@@ -1409,10 +1409,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 }
                 return lexer->lookahead != '=';
             case '?':
-                if (valid_symbols[Q_DOT]) {
-                    goto q_dot_from_semi;
-                }
-                return true;
+                return !valid_symbols[Q_DOT] || scan_question(lexer, valid_symbols);
             case 'e':
             case 'i':
             case 'g':
@@ -1647,21 +1644,12 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         }
     }
 
-q_dot_from_semi:
-    if (valid_symbols[Q_DOT]) {
+    if (valid_symbols[Q_DOT] || valid_symbols[NULLABLE_MARKER]) {
         while (is_space(lexer->lookahead)) {
             skip(lexer);
         }
         if (lexer->lookahead == '?') {
-            advance(lexer);
-            if (lexer->lookahead == '.') {
-                advance(lexer);
-                lexer->result_symbol = Q_DOT;
-                lexer->mark_end(lexer);
-                return true;
-            }
-            // The `?` is consumed, so a comment after it must not be scanned as a token that starts with the `?`.
-            return false;
+            return scan_question(lexer, valid_symbols);
         }
     }
 
@@ -1697,6 +1685,24 @@ comment:
     }
 
     return false;
+}
+
+static bool scan_question(TSLexer *lexer, const bool *valid_symbols) {
+    advance(lexer);
+    if (valid_symbols[Q_DOT] && lexer->lookahead == '.') {
+        advance(lexer);
+        lexer->result_symbol = Q_DOT;
+        lexer->mark_end(lexer);
+        return true;
+    }
+    if (!valid_symbols[NULLABLE_MARKER] || lexer->lookahead != ':') return false;
+    // Leave `?:` and `?:::name` to the Elvis lexer, but split `?::name` before the double colon.
+    lexer->mark_end(lexer);
+    advance(lexer);
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    lexer->result_symbol = NULLABLE_MARKER;
+    return lexer->lookahead != ':';
 }
 
 typedef struct {
