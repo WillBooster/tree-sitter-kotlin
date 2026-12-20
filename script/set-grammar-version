@@ -1,13 +1,17 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
+import { parseTOML } from 'toml-eslint-parser';
 
 const version = process.argv[2];
 assert(/^\d+\.\d+\.\d+$/.test(version), 'Usage: script/set-grammar-version <major.minor.patch>');
 
 const manifestFile = Bun.file(new URL('../Cargo.toml', import.meta.url));
-const manifest = Bun.TOML.parse(await manifestFile.text());
-manifest.package.version = version;
-await Bun.write(manifestFile, Bun.TOML.stringify(manifest));
+const manifest = await manifestFile.text();
+const table = parseTOML(manifest).body[0].body.find(({ resolvedKey }) => resolvedKey?.join('.') === 'package');
+const field = table?.body.find(({ key }) => key.keys.length === 1 && key.keys[0].name === 'version');
+assert(field, 'Cargo.toml has no package version');
+const [start, end] = field.value.range;
+await Bun.write(manifestFile, manifest.slice(0, start) + JSON.stringify(version) + manifest.slice(end));
 
 for (const name of ['tree-sitter.json', 'package.json']) {
   const file = Bun.file(new URL('../' + name, import.meta.url));
