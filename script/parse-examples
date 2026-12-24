@@ -91,6 +91,23 @@ clone Neo-Store https://github.com/NeoApplications/Neo-Store 1eda32476b9b45ec6f3
   '/src/main/kotlin/com/machiav3lli/fdroid/data/entity/State.kt' \
   '/src/main/kotlin/com/machiav3lli/fdroid/viewmodels/SearchVM.kt'
 
+# Apache-2.0
+clone okhttp https://github.com/square/okhttp 5001a3c143d908de6fe1053b165e8156d2daaedf \
+  '/mockwebserver/src/main/kotlin/mockwebserver3/MockWebServer.kt'
+# Apache-2.0
+clone Exposed https://github.com/JetBrains/Exposed 6e282810f94495f863b75f51dc0dcd9d56a32573 \
+  '/exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/Schema.kt' \
+  '/exposed-core/src/main/kotlin/org/jetbrains/exposed/v1/core/vendors/VendorDialect.kt'
+# Apache-2.0
+clone apps-android-wikipedia https://github.com/wikimedia/apps-android-wikipedia 605cf785dcf36a1f429582e40fc72d99e2f35376 \
+  '/app/src/main/java/org/wikipedia/settings/Prefs.kt'
+# Apache-2.0
+clone home-assistant-android https://github.com/home-assistant/android f567a4848a84bb4113110a5c1de796984728fa58 \
+  '/common/src/main/kotlin/io/homeassistant/companion/android/common/compose/theme/HATextStyle.kt'
+# Apache-2.0
+clone kotlin https://github.com/JetBrains/kotlin 42e5bf68d2216cdd50348dd8d66f9845b0e35bb3 \
+  '/compiler/psi/psi-api/src/org/jetbrains/kotlin/psi/KtCommonFile.kt'
+
 # MIT
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \
