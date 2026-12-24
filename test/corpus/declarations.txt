@@ -1605,3 +1605,44 @@ import kotlin.math.
     (qualified_identifier
       (identifier)
       (identifier))))
+
+================================
+Modifier keywords as class parameter names after modifiers
+================================
+
+class C(vararg data: Int)
+class D(@A open: Int, @A value: Int)
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (primary_constructor
+      (class_parameters
+        (class_parameter
+          (modifiers
+            (parameter_modifier))
+          (identifier)
+          (user_type
+            (identifier))))))
+  (class_declaration
+    (identifier)
+    (primary_constructor
+      (class_parameters
+        (class_parameter
+          (modifiers
+            (annotation
+              (user_type
+                (identifier))))
+          (identifier)
+          (user_type
+            (identifier)))
+        (class_parameter
+          (modifiers
+            (annotation
+              (user_type
+                (identifier))))
+          (identifier)
+          (user_type
+            (identifier)))))))
