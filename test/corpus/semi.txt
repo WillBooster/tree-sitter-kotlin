@@ -487,7 +487,7 @@ Annotated accessors and constructors after an expression-bodied accessor or an u
 class K {
   var x: Int = 0
     get() = f
-    @Synchronized set(value) {}
+    @Synchronized set(set) {}
   var y: Int = 0
     set(value) = g(value)
     @Synchronized get() = 1

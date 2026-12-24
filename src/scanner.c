@@ -374,9 +374,10 @@ static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);
 static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost);
 
 // Scans an accessor's parameter list after its `(` to its `)`, past nested parentheses, literals, and comments. The list
-// holds only annotations, a name, and a type, so it fails at what none of them contains: `;`, `{`, `}`, the word `get` or
-// `set`, or, outside nested parentheses, `=` or a hard keyword other than `in`. An unfinished list thus ends before the
-// next accessor or declaration, which keeps repeated unfinished lists from being scanned to the end of the input.
+// holds only annotations, a name, and a type, so it fails at what none of them contains: `;`, `{`, `}`, `get` or `set`
+// before a parameter list, or, outside nested parentheses, `=` or a hard keyword other than `in`. An unfinished list
+// thus ends before the next accessor or declaration, which keeps repeated unfinished lists from being scanned to the end
+// of the input.
 // code-gauge-allow functionCognitiveComplexity -- one loop over the list's brackets, comments, words, and literals
 static bool scan_accessor_parameters_rest(TSLexer *lexer) {
     unsigned depth = 1;
@@ -402,7 +403,10 @@ static bool scan_accessor_parameters_rest(TSLexer *lexer) {
 static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost) {
     char word[MAX_WORD_SIZE] = {0};
     read_following_word(lexer, word);
-    if (streq(word, "get") || streq(word, "set")) return false;
+    // A parameter or type named `get` or `set` (`set(set)`) is never followed by a parameter list.
+    if (streq(word, "get") || streq(word, "set")) {
+        return !skip_whitespace_and_comments(lexer, false) || lexer->lookahead != '(';
+    }
     return !outermost || streq(word, "in") || !is_template_keyword(word);
 }
 
