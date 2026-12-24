@@ -255,7 +255,10 @@ static bool scan_string_rest(TSLexer *lexer, int32_t quote, unsigned dollars, un
                              bool skip_chars, bool stop_at_separator);
 
 // Skips code up to the bracket that closes the one just skipped, past nested brackets, literals, and comments.
-// Returns false at the end of the input or when templates nest too deeply.
+// Returns false at the end of the input or when templates nest too deeply, and with `stop_at_separator`, at what no
+// annotation's arguments contain: a `;`, a `}` that closes no template, or an `@`, which an annotation's arguments
+// never contain since nested annotations there drop it. Stopping at `@` ends a scan of an unfinished annotation's
+// arguments at the next annotation, so repeated unfinished annotations are not each scanned to the end of the input.
 // code-gauge-allow functionCognitiveComplexity -- one loop over the bracket, comment, and literal cases it skips
 static bool scan_bracket(TSLexer *lexer, int32_t open, int32_t close, unsigned nesting, bool skip_chars,
                          bool stop_at_separator) {
@@ -264,7 +267,7 @@ static bool scan_bracket(TSLexer *lexer, int32_t open, int32_t close, unsigned n
     unsigned dollars = 0;
     while (depth > 0) {
         int32_t c = lexer->lookahead;
-        if (at_eof(lexer) || (stop_at_separator && (c == ';' || (c == '}' && close != '}')))) {
+        if (at_eof(lexer) || (stop_at_separator && (c == ';' || c == '@' || (c == '}' && close != '}')))) {
             return false;
         }
         if (c == '/') {
@@ -1582,6 +1585,11 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     return !scan_constructor_parameter_start(lexer);
                 }
                 if (valid_symbols[GET] || valid_symbols[SET]) {
+                    // Arguments of an accessor's annotation may span lines (`@Deprecated(\n "x",\n level = …\n)`).
+                    if (!error_recovery) {
+                        if (!scan_annotation(lexer, true, true) || !skip_whitespace_and_comments(lexer, true)) return true;
+                        goto _switch;
+                    }
                     bool saw_paren = false, escaped = false, settled = true;
                     int32_t quote = 0;
                     while (!at_eof(lexer) && (saw_paren ? lexer->lookahead != '\n' : !is_space(lexer->lookahead))) {

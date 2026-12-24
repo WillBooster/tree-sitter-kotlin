@@ -496,7 +496,10 @@ class K {
     get() = 1
   val w
     @A
-    @Suppress("a", "b") internal get() = 1
+    @Suppress(
+      "a",
+      "b",
+    ) internal get() = 1
   val v
   @Inject private constructor(x: Int) : this()
 }
