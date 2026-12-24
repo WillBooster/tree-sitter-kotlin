@@ -342,6 +342,8 @@ static bool skip_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting) {
     return scan_literal_rest(lexer, quote, nesting, true);
 }
 
+static bool scan_accessor_parameters_rest(TSLexer *lexer);
+
 // Scans the rest of an accessor after `get` or `set`: either nothing more on its line, or a parameter list (empty for
 // a getter, starting with the parameter's name or annotation for a setter) followed by a body or a type. The grammar
 // accepts accessors after any property, including a local one, which Kotlin does not, so this is what tells a call
@@ -360,14 +362,48 @@ static bool scan_accessor_shape(TSLexer *lexer, bool setter) {
                : lexer->lookahead != ')') {
         return false;
     }
-    // A parenthesis in a literal (e.g. in an annotation's argument) or in a backticked name is not one of the list. The
-    // list never contains a `;` or `}`, so stopping there keeps each line of repeated unfinished lists from being scanned
-    // to the end of the input.
-    if (!scan_bracket(lexer, '(', ')', 0, true, true)) {
+    if (!scan_accessor_parameters_rest(lexer)) {
         return false;
     }
     skip_whitespace_and_comments(lexer, true);
     return lexer->lookahead == '=' || lexer->lookahead == '{' || lexer->lookahead == ':';
+}
+
+static bool is_template_keyword(const char *word);
+static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);
+static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost);
+
+// Scans an accessor's parameter list after its `(` to its `)`, past nested parentheses, literals, and comments. The list
+// holds only annotations, a name, and a type, so it fails at what none of them contains: `;`, `{`, `}`, the word `get` or
+// `set`, or, outside nested parentheses, `=` or a hard keyword other than `in`. An unfinished list thus ends before the
+// next accessor or declaration, which keeps repeated unfinished lists from being scanned to the end of the input.
+// code-gauge-allow functionCognitiveComplexity -- one loop over the list's brackets, comments, words, and literals
+static bool scan_accessor_parameters_rest(TSLexer *lexer) {
+    unsigned depth = 1;
+    while (depth > 0) {
+        int32_t c = lexer->lookahead;
+        if (at_eof(lexer) || c == ';' || c == '{' || c == '}' || (depth == 1 && c == '=')) return false;
+        if (c == '/') {
+            scan_whitespace_and_comments(lexer, true, true);
+            continue;
+        }
+        if (is_identifier_start(c)) {
+            if (!scan_accessor_parameter_word(lexer, depth == 1)) return false;
+            continue;
+        }
+        skip(lexer);
+        if (c == '(') depth++;
+        else if (c == ')') depth--;
+        else if ((c == '"' || c == '\'' || c == '`') && !scan_string_rest(lexer, c, 1, 0, true, true)) return false;
+    }
+    return true;
+}
+
+static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost) {
+    char word[MAX_WORD_SIZE] = {0};
+    read_following_word(lexer, word);
+    if (streq(word, "get") || streq(word, "set")) return false;
+    return !outermost || streq(word, "in") || !is_template_keyword(word);
 }
 
 static bool scan_catch_parameter_type_end(TSLexer *lexer) {
