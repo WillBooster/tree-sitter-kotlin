@@ -1865,7 +1865,7 @@ static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool
 // in Kotlin, has no accessors. Before an accessor that follows an accessor with an expression body, a separator ends that
 // body, which an annotation on the accessor would otherwise continue as an annotated trailing lambda.
 static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter) {
-    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter, false)) {
+    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter, true)) {
         return true;
     }
     int separator = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
