@@ -368,10 +368,6 @@ static bool scan_accessor_shape(TSLexer *lexer, bool setter, bool stop_at_separa
     return lexer->lookahead == '=' || lexer->lookahead == '{' || lexer->lookahead == ':';
 }
 
-static bool scan_accessor_rest(TSLexer *lexer, bool setter) {
-    return scan_accessor_shape(lexer, setter, false);
-}
-
 static bool scan_catch_parameter_type_end(TSLexer *lexer) {
     skip(lexer);
     if (lexer->lookahead == ':') return false;
@@ -987,6 +983,7 @@ static bool scan_import_end(TSLexer *lexer);
 static bool scan_member_annotation(TSLexer *lexer, bool skip_chars);
 static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
 static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool can_separate_accessors);
+static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter);
 
 static bool scan_else_arrow(TSLexer *lexer);
 
@@ -1454,15 +1451,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 else if (index == 0) {
                     return scan_else_arrow(lexer);
                 }
-                // A `get` or `set` that does not start an accessor starts a statement, e.g. a call.
+                // During error recovery, scanning a parameter list to its end on every attempt would make recovery
+                // quadratic in the input length.
                 else if (index == 3 || index == 4) {
-                    // A local property has no accessors, as in Kotlin, so after one `get` or `set` starts a statement.
-                    if (valid_symbols[SEMI] && in_statements(scanner)) {
-                        return true;
-                    }
-                    // During error recovery, scanning a parameter list to its end on every attempt would make recovery
-                    // quadratic in the input length.
-                    return !(valid_symbols[index == 3 ? GET : SET] && !error_recovery && scan_accessor_rest(lexer, index == 4));
+                    return error_recovery || ends_before_next_line_accessor(scanner, lexer, valid_symbols, index == 4);
                 }
                 // As in Kotlin, a line break ends an expression before `in`, which may start a range test of a `when` entry.
                 else if (index == 1) {
@@ -1536,7 +1528,11 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     }
                     char scanned_word[MAX_WORD_SIZE] = {0};
                     bool visibility = scan_words(lexer, VISIBILITY_WORDS, scanned_word, NULL);
-                    if (!visibility) return !streq(scanned_word, "constructor");
+                    if (!visibility) {
+                        bool accessor = !error_recovery && (streq(scanned_word, "get") || streq(scanned_word, "set"));
+                        if (accessor) return ends_before_next_line_accessor(scanner, lexer, valid_symbols, streq(scanned_word, "set"));
+                        return !streq(scanned_word, "constructor");
+                    }
                     if (!settled) return true;
                     memset(scanned_word, 0, MAX_WORD_SIZE);
                     if (!skip_whitespace_and_comments(lexer, true)) return true;
@@ -1862,6 +1858,20 @@ static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool
         return -1;
     }
     return accessor_after_separator(lexer, valid_symbols, initial, word);
+}
+
+// Decides the token before a line that starts, after any modifiers, with `get` or `set`, which has been read. A `get` or
+// `set` that does not start an accessor starts a statement, e.g. a call; so does one after a local property, which, as
+// in Kotlin, has no accessors. Before an accessor that follows an accessor with an expression body, a separator ends that
+// body, which an annotation on the accessor would otherwise continue as an annotated trailing lambda.
+static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter) {
+    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter, false)) {
+        return true;
+    }
+    int separator = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
+    if (!valid_symbols[separator]) return false;
+    lexer->result_symbol = (TSSymbol)separator;
+    return true;
 }
 
 // `word` is the first word after the semicolon, or empty when an annotation or no word follows it.
