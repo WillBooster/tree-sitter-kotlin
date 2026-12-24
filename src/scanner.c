@@ -1478,7 +1478,8 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 return error_recovery ||
                        !(valid_symbols[PRIMARY_CONSTRUCTOR_POSITION] || valid_symbols[ACCESSOR_PARAMETERS_POSITION]);
             case '@':
-                if (valid_symbols[CONSTRUCTOR]) {
+                // After a property, where an accessor may follow, a constructor on the next line is another member.
+                if (valid_symbols[CONSTRUCTOR] && !valid_symbols[GET] && !valid_symbols[SET]) {
                     // Full literal/comment scans cross the inherited prefix's whitespace boundary and alter separator recovery.
                     // Track uncertainty only within that prefix; the grammar owns the rest of each annotation.
                     unsigned parentheses = 0, comments = 0, quote_run = 0;
@@ -1528,11 +1529,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     }
                     char scanned_word[MAX_WORD_SIZE] = {0};
                     bool visibility = scan_words(lexer, VISIBILITY_WORDS, scanned_word, NULL);
-                    if (!visibility) {
-                        bool accessor = !error_recovery && (streq(scanned_word, "get") || streq(scanned_word, "set"));
-                        if (accessor) return ends_before_next_line_accessor(scanner, lexer, valid_symbols, streq(scanned_word, "set"));
-                        return !streq(scanned_word, "constructor");
-                    }
+                    if (!visibility) return !streq(scanned_word, "constructor");
                     if (!settled) return true;
                     memset(scanned_word, 0, MAX_WORD_SIZE);
                     if (!skip_whitespace_and_comments(lexer, true)) return true;

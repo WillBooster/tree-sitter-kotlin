@@ -481,7 +481,7 @@ var w = 1 @Synchronized set
             (identifier)))))))
 
 ================================
-Annotated accessors after an expression-bodied accessor or an untyped property
+Annotated accessors and constructors after an expression-bodied accessor or an untyped property
 ================================
 
 class K {
@@ -494,6 +494,11 @@ class K {
   val z
     @OptIn(A::class)
     get() = 1
+  val w
+    @A
+    @Suppress("a", "b") internal get() = 1
+  val v
+  @Inject private constructor(x: Int) : this()
 }
 
 ---
@@ -554,7 +559,45 @@ class K {
                     (navigation_expression
                       (identifier)))))))
           (function_body
-            (number_literal)))))))
+            (number_literal))))
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (getter
+          (modifiers
+            (annotation
+              (user_type
+                (identifier)))
+            (annotation
+              (constructor_invocation
+                (user_type
+                  (identifier))
+                (value_arguments
+                  (value_argument
+                    (string_literal
+                      (string_content)))
+                  (value_argument
+                    (string_literal
+                      (string_content))))))
+            (visibility_modifier))
+          (function_body
+            (number_literal))))
+      (property_declaration
+        (variable_declaration
+          (identifier)))
+      (secondary_constructor
+        (modifiers
+          (annotation
+            (user_type
+              (identifier)))
+          (visibility_modifier))
+        (function_value_parameters
+          (parameter
+            (identifier)
+            (user_type
+              (identifier))))
+        (constructor_delegation_call
+          (value_arguments))))))
 
 ================================
 Modifiers on the line after an annotation
