@@ -347,12 +347,24 @@ module.exports = grammar({
 
     class_parameter: ($) =>
       seq(
-        optional($.modifiers),
+        optional(alias($._class_parameter_modifiers, $.modifiers)),
         optional(choice('val', 'var')),
         $._identifier,
         ':',
         $.type,
         optional(seq('=', $.expression))
+      ),
+
+    _class_parameter_modifiers: ($) =>
+      repeat1(
+        choice(
+          $.annotation,
+          $.visibility_modifier,
+          $.inheritance_modifier,
+          $.member_modifier,
+          $.parameter_modifier,
+          $.platform_modifier
+        )
       ),
 
     type_constraints: ($) => prec.right(seq('where', commaSep1($.type_constraint))),
