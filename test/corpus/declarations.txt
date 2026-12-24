@@ -1678,3 +1678,88 @@ class M(@all:A val value: Int, @field:B val other: Int)
           (identifier)
           (user_type
             (identifier)))))))
+
+================================
+Explicit backing fields
+================================
+
+class C {
+    val numbers: List<Int> field: MutableList<Int>
+
+    val categories: StateFlow<List<Int>>
+        field = MutableStateFlow(listOf())
+
+    val count: Number
+        field: Int = 1
+
+    fun f() {
+        val local: Int
+        field = 1
+    }
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier))))))
+        (backing_field
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)))))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)
+                  (type_arguments
+                    (type_projection
+                      (user_type
+                        (identifier)))))))))
+        (backing_field
+          (call_expression
+            (identifier)
+            (value_arguments
+              (value_argument
+                (call_expression
+                  (identifier)
+                  (value_arguments)))))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (backing_field
+          (user_type
+            (identifier))
+          (number_literal)))
+      (function_declaration
+        (identifier)
+        (function_value_parameters)
+        (function_body
+          (block
+            (property_declaration
+              (variable_declaration
+                (identifier)
+                (user_type
+                  (identifier))))
+            (assignment
+              (identifier)
+              (number_literal))))))))

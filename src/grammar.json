@@ -631,6 +631,27 @@
                   {
                     "type": "SYMBOL",
                     "name": "property_delegate"
+                  },
+                  {
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_backing_field_position"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "backing_field"
+                      }
+                    ]
                   }
                 ]
               },
@@ -2537,6 +2558,61 @@
           "name": "expression"
         }
       ]
+    },
+    "backing_field": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "field"
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ":"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "type"
+                  }
+                ]
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "="
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "expression"
+                  }
+                ]
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
     },
     "explicit_delegation": {
       "type": "SEQ",
@@ -9067,6 +9143,10 @@
     {
       "type": "SYMBOL",
       "name": "_accessor_parameters_position"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_backing_field_position"
     },
     {
       "type": "STRING",

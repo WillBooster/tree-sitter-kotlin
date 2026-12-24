@@ -83,6 +83,14 @@ clone detekt https://github.com/detekt/detekt ba9a8ac639612dd05deb1179ae877c67c6
 clone arrow https://github.com/arrow-kt/arrow cf5933928bb97d027ab07de00a27a81db58e53d0 \
   '/arrow-libs/integrations/arrow-core-jackson/src/test/kotlin/arrow/integrations/jackson/module/DataHelpers.kt'
 
+# GPL-3.0
+clone gkd https://github.com/gkd-kit/gkd 301e7e0a2aeb6ede954dcb93dbf53e56ae45a57d \
+  '/gkd-app/src/commonMain/kotlin/li/gkd/app/ui/subscription/SubsGlobalGroupExcludeViewModel.kt'
+# GPL-3.0
+clone Neo-Store https://github.com/NeoApplications/Neo-Store 1eda32476b9b45ec6f3a7dddca76146abe31358a \
+  '/src/main/kotlin/com/machiav3lli/fdroid/data/entity/State.kt' \
+  '/src/main/kotlin/com/machiav3lli/fdroid/viewmodels/SearchVM.kt'
+
 # MIT
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \
