@@ -74,6 +74,11 @@ clone kotlinx-coroutines https://github.com/Kotlin/kotlinx.coroutines 8de702c6c9
   '/kotlinx-coroutines-core/jvm/src/**/*.kt' \
   '/kotlinx-coroutines-core/build.gradle.kts'
 
+# Apache-2.0
+clone detekt https://github.com/detekt/detekt ba9a8ac639612dd05deb1179ae877c67c629402e \
+  '/detekt-suppressors/src/test/kotlin/dev/detekt/suppressors/Builders.kt' \
+  '/detekt-api/src/test/kotlin/dev/detekt/api/ConfigPropertySpec.kt'
+
 # MIT
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \
