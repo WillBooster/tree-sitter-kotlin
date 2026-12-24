@@ -79,6 +79,10 @@ clone detekt https://github.com/detekt/detekt ba9a8ac639612dd05deb1179ae877c67c6
   '/detekt-suppressors/src/test/kotlin/dev/detekt/suppressors/Builders.kt' \
   '/detekt-api/src/test/kotlin/dev/detekt/api/ConfigPropertySpec.kt'
 
+# Apache-2.0
+clone arrow https://github.com/arrow-kt/arrow cf5933928bb97d027ab07de00a27a81db58e53d0 \
+  '/arrow-libs/integrations/arrow-core-jackson/src/test/kotlin/arrow/integrations/jackson/module/DataHelpers.kt'
+
 # MIT
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \

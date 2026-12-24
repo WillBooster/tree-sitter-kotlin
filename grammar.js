@@ -633,7 +633,7 @@ module.exports = grammar({
       ),
 
     use_site_target: () =>
-      seq(choice('field', 'property', 'get', 'set', 'receiver', 'param', 'setparam', 'delegate'), ':'),
+      seq(choice('all', 'field', 'property', 'get', 'set', 'receiver', 'param', 'setparam', 'delegate'), ':'),
 
     // As in Kotlin, a `(` right after an annotation's name always starts its arguments; lexing it as a separate immediate
     // token keeps an annotated parenthesized expression from being read there. After whitespace, Kotlin's reading
