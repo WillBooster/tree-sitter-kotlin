@@ -1646,3 +1646,35 @@ class D(@A open: Int, @A value: Int)
           (identifier)
           (user_type
             (identifier)))))))
+
+================================
+Annotation use-site targets
+================================
+
+class M(@all:A val value: Int, @field:B val other: Int)
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (primary_constructor
+      (class_parameters
+        (class_parameter
+          (modifiers
+            (annotation
+              (use_site_target)
+              (user_type
+                (identifier))))
+          (identifier)
+          (user_type
+            (identifier)))
+        (class_parameter
+          (modifiers
+            (annotation
+              (use_site_target)
+              (user_type
+                (identifier))))
+          (identifier)
+          (user_type
+            (identifier)))))))
