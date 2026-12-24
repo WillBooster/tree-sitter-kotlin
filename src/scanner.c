@@ -51,6 +51,7 @@ enum TokenType {
     GETTER_SEPARATOR,
     SETTER_SEPARATOR,
     ACCESSOR_PARAMETERS_POSITION,
+    BACKING_FIELD_POSITION,
     NULLABLE_MARKER,
 };
 
@@ -1473,6 +1474,12 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             keywords:;
                 uint8_t index = -1;
                 bool res = scan_words(lexer, CONTINUATION_KEYWORDS, scanned_word, &index);
+                // A property outside a statement list may declare its backing field on the next line; a local one, as in
+                // Kotlin, has none, so `field = …` there is an assignment.
+                if (!res && !skipped_modifiers && streq(scanned_word, "field") && valid_symbols[BACKING_FIELD_POSITION] &&
+                    !error_recovery && !in_statements(scanner)) {
+                    return !skip_whitespace_and_comments(lexer, false) || (lexer->lookahead != '=' && lexer->lookahead != ':');
+                }
                 // Of these, only an accessor or a constructor follows modifiers; in `private as T`, `private` is a name.
                 if (skipped_modifiers && index != 3 && index != 4 && index != 5) {
                     return true;

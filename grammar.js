@@ -159,6 +159,8 @@ module.exports = grammar({
     sym('_getter_separator'),
     sym('_setter_separator'),
     sym('_accessor_parameters_position'),
+    // never scanned: it tells the scanner that a backing field may follow (see `property_declaration`)
+    sym('_backing_field_position'),
     '?',
   ],
 
@@ -284,7 +286,13 @@ module.exports = grammar({
           optional(seq($._receiver_type, optional('.'))),
           choice($.variable_declaration, $.multi_variable_declaration),
           optional($.type_constraints),
-          optional(choice(seq('=', $.expression), $.property_delegate)),
+          optional(
+            choice(
+              seq('=', $.expression),
+              $.property_delegate,
+              seq(optional(sym('_backing_field_position')), $.backing_field)
+            )
+          ),
           optional(
             seq(
               optional(sym('_initial_accessor_separator')),
@@ -449,6 +457,8 @@ module.exports = grammar({
     _immutable_positional_entry: ($) => seq('val', $._identifier, optional(seq(':', $.type))),
 
     property_delegate: ($) => seq('by', $.expression),
+
+    backing_field: ($) => prec.right(seq('field', optional(seq(':', $.type)), optional(seq('=', $.expression)))),
 
     // As in Kotlin, a `{` after the delegation expression starts the class body, never a trailing lambda, also after the
     // last operand of an operator (`B by a ?: b { … }`): the scanner ends the expression before it.
