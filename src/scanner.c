@@ -381,21 +381,23 @@ static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost);
 // code-gauge-allow functionCognitiveComplexity -- one loop over the list's brackets, comments, words, and literals
 static bool scan_accessor_parameters_rest(TSLexer *lexer) {
     unsigned depth = 1;
+    // The dollars right before a string's quote: two or more prefix a multi-dollar string.
+    unsigned dollars = 0;
     while (depth > 0) {
         int32_t c = lexer->lookahead;
         if (at_eof(lexer) || c == ';' || c == '{' || c == '}' || (depth == 1 && c == '=')) return false;
         if (c == '/') {
             scan_whitespace_and_comments(lexer, true, true);
-            continue;
-        }
-        if (is_identifier_start(c)) {
+        } else if (is_identifier_start(c)) {
             if (!scan_accessor_parameter_word(lexer, depth == 1)) return false;
-            continue;
+        } else {
+            skip(lexer);
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if ((c == '"' || c == '\'' || c == '`') &&
+                     !scan_string_rest(lexer, c, dollars > 1 ? dollars : 1, 0, true, true)) return false;
         }
-        skip(lexer);
-        if (c == '(') depth++;
-        else if (c == ')') depth--;
-        else if ((c == '"' || c == '\'' || c == '`') && !scan_string_rest(lexer, c, 1, 0, true, true)) return false;
+        dollars = c == '$' ? dollars + 1 : 0;
     }
     return true;
 }
