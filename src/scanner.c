@@ -346,7 +346,7 @@ static bool skip_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting) {
 // a getter, starting with the parameter's name or annotation for a setter) followed by a body or a type. The grammar
 // accepts accessors after any property, including a local one, which Kotlin does not, so this is what tells a call
 // such as `get("a") { … }` or an assignment such as `set = 1` on the next line from an accessor.
-static bool scan_accessor_shape(TSLexer *lexer, bool setter, bool stop_at_separator) {
+static bool scan_accessor_shape(TSLexer *lexer, bool setter) {
     if (!skip_whitespace_and_comments(lexer, false)) {
         return false;
     }
@@ -360,8 +360,10 @@ static bool scan_accessor_shape(TSLexer *lexer, bool setter, bool stop_at_separa
                : lexer->lookahead != ')') {
         return false;
     }
-    // A parenthesis in a literal (e.g. in an annotation's argument) or in a backticked name is not one of the list.
-    if (!scan_bracket(lexer, '(', ')', 0, true, stop_at_separator)) {
+    // A parenthesis in a literal (e.g. in an annotation's argument) or in a backticked name is not one of the list. The
+    // list never contains a `;` or `}`, so stopping there keeps each line of repeated unfinished lists from being scanned
+    // to the end of the input.
+    if (!scan_bracket(lexer, '(', ')', 0, true, true)) {
         return false;
     }
     skip_whitespace_and_comments(lexer, true);
@@ -1862,7 +1864,7 @@ static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool
 // in Kotlin, has no accessors. Before an accessor that follows an accessor with an expression body, a separator ends that
 // body, which an annotation on the accessor would otherwise continue as an annotated trailing lambda.
 static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter) {
-    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter, true)) {
+    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter)) {
         return true;
     }
     int separator = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
@@ -1885,7 +1887,7 @@ static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols, b
             if (initial) return INITIAL_ACCESSOR_SEPARATOR;
             bool setter = streq(word, "set");
             int token = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
-            return valid_symbols[token] && scan_accessor_shape(lexer, setter, true) ? token : -1;
+            return valid_symbols[token] && scan_accessor_shape(lexer, setter) ? token : -1;
         }
         if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return -1;
         memset(word, 0, MAX_WORD_SIZE);
