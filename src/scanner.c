@@ -23,11 +23,10 @@ enum TokenType {
     MULTI_DOLLAR_INTERPOLATION_START,
     MULTI_DOLLAR_STRING_END,
     CONSTRUCTOR,
-    GET,
-    SET,
     DOLLAR,
     VAL,
     PRIMARY_CONSTRUCTOR_POSITION,
+    DELEGATION_START,
     DELEGATION_END,
     OPEN_STATEMENTS,
     OPEN_ENTRIES,
@@ -42,14 +41,11 @@ enum TokenType {
     INFIX_POSITION,
     COMPANION_NAME_POSITION,
     TRY_CONTINUATION_POSITION,
-    INFIX_GET_IDENTIFIER,
     IMPORT_END,
     IMPORT_CONTINUE,
     RETURN_VALUE_POSITION,
     UNTERMINATED_BLOCK_COMMENT,
-    INITIAL_ACCESSOR_SEPARATOR,
-    GETTER_SEPARATOR,
-    SETTER_SEPARATOR,
+    ACCESSOR_SEPARATOR,
     ACCESSOR_PARAMETERS_POSITION,
     BACKING_FIELD_POSITION,
     NULLABLE_MARKER,
@@ -609,7 +605,7 @@ static inline int word_cmp(const char *a, const char *b) {
 // Frames deeper than this are not recorded and read as statement lists, which nest far more often than class bodies.
 #define MAX_FRAMES 256
 #define FULL_SERIALIZATION_TAG 0xffu
-#define FULL_SERIALIZATION_HEADER_SIZE (1 + 2 * sizeof(uint32_t) + 2)
+#define FULL_SERIALIZATION_HEADER_SIZE (1 + 4 * sizeof(uint32_t) + 2)
 
 typedef struct {
     // How many braces that hold statements (blocks, lambdas, and `when` bodies) or members (class bodies) enclose the
@@ -622,6 +618,11 @@ typedef struct {
     // (`$$name`), or a keyword reference right after one.
     uint8_t after_short_template;
     uint8_t newline_before_comment;
+    // Bit i tells whether a class body right after a delegation expression starts at the (i + 1)th of the braces ahead
+    // that open at `delegation_depth`.
+    uint32_t delegated_bodies;
+    // The depth of the delegation expression, or 0 if `delegated_bodies` is 0.
+    uint32_t delegation_depth;
     // Bit i tells whether the (i + 1)th enclosing frame from the outside holds statements. As in Kotlin, a property
     // directly in a statement list is a local one, which has no accessors, and a context list of types there is a call.
     uint8_t frames[MAX_FRAMES / 8];
@@ -642,7 +643,17 @@ static bool in_statements(const Scanner *scanner) {
     return scanner->depth > 0 && (i >= MAX_FRAMES || (scanner->frames[i / 8] >> (i % 8)) & 1);
 }
 
+static bool in_delegation(const Scanner *scanner) {
+    return scanner->delegated_bodies > 0 && scanner->depth == scanner->delegation_depth;
+}
+
+static void set_delegation(Scanner *scanner, uint32_t bodies) {
+    scanner->delegated_bodies = bodies;
+    scanner->delegation_depth = bodies > 0 ? scanner->depth : 0;
+}
+
 static void push_frame(Scanner *scanner, bool statements, bool entries) {
+    if (in_delegation(scanner)) set_delegation(scanner, scanner->delegated_bodies >> 1);
     uint32_t i = scanner->depth;
     if (i < MAX_FRAMES) {
         scanner->frames[i / 8] |= (uint8_t)((unsigned)statements << (i % 8));
@@ -668,6 +679,7 @@ static void pop_frame(Scanner *scanner) {
     if (scanner->depth == 0) {
         return;
     }
+    if (in_delegation(scanner)) set_delegation(scanner, 0);
     scanner->depth--;
     uint32_t i = scanner->depth;
     if (i < MAX_FRAMES) {
@@ -692,7 +704,8 @@ static void reset_scanner(Scanner *scanner, unsigned old_bytes);
 
 unsigned tree_sitter_kotlin_external_scanner_serialize(void *payload, char *buffer) {
     const Scanner *scanner = (const Scanner *)payload;
-    if (scanner->depth < FULL_SERIALIZATION_TAG && scanner->surplus_dollars == 0 && scanner->length == 0) {
+    if (scanner->depth < FULL_SERIALIZATION_TAG && scanner->surplus_dollars == 0 && scanner->length == 0 &&
+        scanner->delegated_bodies == 0) {
         return serialize_compact_scanner(scanner, buffer);
     }
     return serialize_full_scanner(scanner, buffer);
@@ -720,6 +733,10 @@ static unsigned serialize_full_scanner(const Scanner *scanner, char *buffer) {
     size += sizeof(uint32_t);
     buffer[size++] = (char)scanner->after_short_template;
     buffer[size++] = (char)scanner->newline_before_comment;
+    memcpy(buffer + size, &scanner->delegated_bodies, sizeof(uint32_t));
+    size += sizeof(uint32_t);
+    memcpy(buffer + size, &scanner->delegation_depth, sizeof(uint32_t));
+    size += sizeof(uint32_t);
     if (bytes > 0) {
         memcpy(buffer + size, scanner->frames, bytes);
         size += bytes;
@@ -763,6 +780,7 @@ static bool deserialize_compact_scanner(Scanner *scanner, const char *buffer, un
     scanner->surplus_dollars = 0;
     scanner->after_short_template = flags & 1u;
     scanner->newline_before_comment = (flags >> 1) & 1u;
+    set_delegation(scanner, 0);
     if (new_bytes > 0) {
         memcpy(scanner->frames, buffer + 2, new_bytes);
         memcpy(scanner->separated_members, buffer + 2 + new_bytes, new_bytes);
@@ -793,6 +811,10 @@ static bool deserialize_full_scanner(Scanner *scanner, const char *buffer, unsig
     size += sizeof(uint32_t);
     scanner->after_short_template = (uint8_t)buffer[size++];
     scanner->newline_before_comment = (uint8_t)buffer[size++];
+    memcpy(&scanner->delegated_bodies, buffer + size, sizeof(uint32_t));
+    size += sizeof(uint32_t);
+    memcpy(&scanner->delegation_depth, buffer + size, sizeof(uint32_t));
+    size += sizeof(uint32_t);
     if (new_bytes > 0) {
         memcpy(scanner->frames, buffer + size, new_bytes);
         size += new_bytes;
@@ -812,6 +834,7 @@ static void reset_scanner(Scanner *scanner, unsigned old_bytes) {
     scanner->surplus_dollars = 0;
     scanner->after_short_template = 0;
     scanner->newline_before_comment = 0;
+    set_delegation(scanner, 0);
     clear_frames(scanner, 0, old_bytes);
     scanner->length = 0;
 }
@@ -1014,8 +1037,6 @@ static bool scan_multi_dollar_escape(TSLexer *lexer, bool multiline, bool *has_c
     return true;
 }
 
-static bool scan_infix_get_identifier(TSLexer *lexer, bool can_be_accessor);
-
 static bool scan_constructor_parameter_start(TSLexer *lexer);
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool predicting);
@@ -1030,8 +1051,8 @@ static bool scan_import_end(TSLexer *lexer);
 
 static bool scan_member_annotation(TSLexer *lexer, bool skip_chars);
 static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
-static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool can_separate_accessors);
-static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter);
+static int token_after_semicolon(TSLexer *lexer, bool can_separate_accessors);
+static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE]);
 
 static bool scan_else_arrow(TSLexer *lexer);
 
@@ -1042,6 +1063,11 @@ static bool scan_bounded_annotated_condition_start(TSLexer *lexer);
 static bool scan_type_constraint_start(TSLexer *lexer);
 
 static bool scan_named_function(TSLexer *lexer, bool skip_chars);
+
+static uint32_t find_delegated_body(TSLexer *lexer);
+static uint32_t find_bounded_delegated_body(TSLexer *lexer);
+static bool ends_operand(int32_t c);
+static bool continues_on_next_line(TSLexer *lexer);
 
 static bool scan_parenthesized_receiver(TSLexer *lexer, bool skip_chars);
 
@@ -1092,6 +1118,13 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         lexer->result_symbol = TOP_LEVEL_STATEMENT_END;
         clear_frames(scanner, 0, frame_bytes(scanner->depth));
         scanner->depth = 0;
+        set_delegation(scanner, 0);
+        return true;
+    }
+    if (!error_recovery && valid_symbols[DELEGATION_START]) {
+        lexer->mark_end(lexer);
+        lexer->result_symbol = DELEGATION_START;
+        set_delegation(scanner, (in_delegation(scanner) ? scanner->delegated_bodies : 0) | find_delegated_body(lexer));
         return true;
     }
     if (!error_recovery && scanner->depth > 0 && !in_statements(scanner) &&
@@ -1219,14 +1252,14 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             return false;
         }
     }
-    bool can_end_delegation = valid_symbols[DELEGATION_END] && !error_recovery;
+    bool can_end_delegation = valid_symbols[DELEGATION_END] && !error_recovery && in_delegation(scanner) &&
+                              (scanner->delegated_bodies & 1);
     // A line break before a comment that the next token shares a line with separates as if right before the token.
     bool saw_newline = newline_before_comment;
     bool saw_space = false;
-    bool can_separate_accessors = (valid_symbols[INITIAL_ACCESSOR_SEPARATOR] ||
-                                   valid_symbols[GETTER_SEPARATOR] || valid_symbols[SETTER_SEPARATOR]) &&
-                                  !error_recovery && !in_statements(scanner);
-    if (valid_symbols[SEMI] || can_end_delegation || can_separate_accessors) {
+    // As in Kotlin, a property directly in a statement list has no accessors.
+    bool can_separate_accessors = valid_symbols[ACCESSOR_SEPARATOR] && !error_recovery && !in_statements(scanner);
+    if (valid_symbols[SEMI] || can_end_delegation) {
         // Both tokens are empty and end where the previous token does.
         lexer->mark_end(lexer);
         while (is_space(lexer->lookahead)) {
@@ -1242,16 +1275,16 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         }
     }
 
-    if ((valid_symbols[SEMI] || can_separate_accessors) && lexer->lookahead == ';') {
+    if (valid_symbols[SEMI] && lexer->lookahead == ';') {
         advance(lexer);
         lexer->mark_end(lexer);
-        int token = error_recovery ? -1 : token_after_semicolon(lexer, valid_symbols, can_separate_accessors);
+        int token = error_recovery ? -1 : token_after_semicolon(lexer, can_separate_accessors);
         if (token >= 0) {
             lexer->result_symbol = (TSSymbol)token;
             return true;
         }
         lexer->result_symbol = SEMI;
-        return valid_symbols[SEMI] && token != LITERAL_SEMICOLON;
+        return token != LITERAL_SEMICOLON;
     }
 
     if (valid_symbols[SEMI]) {
@@ -1265,6 +1298,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         }
 
         if (!saw_newline) {
+            if (can_separate_accessors && (lexer->lookahead == '@' || is_alpha(lexer->lookahead))) {
+                lexer->result_symbol = ACCESSOR_SEPARATOR;
+                return scan_accessor_start(lexer, (char[MAX_WORD_SIZE]){0});
+            }
             switch (lexer->lookahead) {
                 case '!': {
                     skip(lexer);
@@ -1298,12 +1335,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 }
                 case '?':
                     return scan_question(lexer, valid_symbols);
-                case 'g':
-                    if (!error_recovery && valid_symbols[INFIX_GET_IDENTIFIER] && scan_infix_get_identifier(lexer, valid_symbols[GET])) {
-                        lexer->result_symbol = INFIX_GET_IDENTIFIER;
-                        return true;
-                    }
-                    return false;
                 // A `when` entry may start on the line where the previous one ends (`1 -> a 2 -> b`, `1 -> a else -> b`).
                 case 'e':
                     return in_entries(scanner) && scan_word(lexer, "else") && !is_identifier_part(lexer->lookahead) &&
@@ -1508,7 +1539,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 // During error recovery, scanning a parameter list to its end on every attempt would make recovery
                 // quadratic in the input length.
                 else if (index == 3 || index == 4) {
-                    return error_recovery || ends_before_next_line_accessor(scanner, lexer, valid_symbols, index == 4);
+                    if (can_separate_accessors && scan_accessor_shape(lexer, index == 4)) {
+                        lexer->result_symbol = ACCESSOR_SEPARATOR;
+                    }
+                    return true;
                 }
                 // As in Kotlin, a line break ends an expression before `in`, which may start a range test of a `when` entry.
                 else if (index == 1) {
@@ -1533,7 +1567,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                        !(valid_symbols[PRIMARY_CONSTRUCTOR_POSITION] || valid_symbols[ACCESSOR_PARAMETERS_POSITION]);
             case '@':
                 // After a property, where an accessor may follow, a constructor on the next line is another member.
-                if (valid_symbols[CONSTRUCTOR] && !valid_symbols[GET] && !valid_symbols[SET]) {
+                if (valid_symbols[CONSTRUCTOR] && !valid_symbols[ACCESSOR_SEPARATOR]) {
                     // Full literal/comment scans cross the inherited prefix's whitespace boundary and alter separator recovery.
                     // Track uncertainty only within that prefix; the grammar owns the rest of each annotation.
                     unsigned parentheses = 0, comments = 0, quote_run = 0;
@@ -1591,49 +1625,8 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     while (is_space(lexer->lookahead)) skip(lexer);
                     return !scan_constructor_parameter_start(lexer);
                 }
-                if (valid_symbols[GET] || valid_symbols[SET]) {
-                    // Arguments of an accessor's annotation may span lines (`@Deprecated(\n "x",\n level = …\n)`).
-                    if (!error_recovery) {
-                        if (!scan_annotation(lexer, true, true) || !skip_whitespace_and_comments(lexer, true)) return true;
-                        goto _switch;
-                    }
-                    bool saw_paren = false, escaped = false, settled = true;
-                    int32_t quote = 0;
-                    while (!at_eof(lexer) && (saw_paren ? lexer->lookahead != '\n' : !is_space(lexer->lookahead))) {
-                        int32_t c = lexer->lookahead;
-                        skip(lexer);
-                        if (quote) {
-                            if (escaped) escaped = false;
-                            else if (c == '\\' && quote != '`') escaped = true;
-                            else if (c == quote) quote = 0;
-                            // A template expression, whose strings this does not follow
-                            else if (c == '$' && quote == '"' && lexer->lookahead == '{') settled = false;
-                        } else if (c == '"' || c == '\'' || c == '`') {
-                            quote = c;
-                            // A raw string (`"""`), whose escapes and quotes this does not follow
-                            settled = settled && !(c == '"' && lexer->lookahead == '"');
-                        } else if (c == '/') {
-                            settled = false;
-                        }
-                        if (!quote && lexer->lookahead == '(') {
-                            saw_paren = true;
-                        }
-                        if (!quote && lexer->lookahead == ')') {
-                            saw_paren = false;
-                        }
-                    }
-                    // As above, comments are skipped only after an annotation that ends outside literals, comments,
-                    // and parentheses.
-                    if (!settled || quote || saw_paren) {
-                        while (is_space(lexer->lookahead)) {
-                            skip(lexer);
-                        }
-                        if (lexer->lookahead == '/') {
-                            return true;
-                        }
-                    } else if (!skip_whitespace_and_comments(lexer, true)) {
-                        return true;
-                    }
+                if (can_separate_accessors && scan_annotation(lexer, true, true) &&
+                    skip_whitespace_and_comments(lexer, true)) {
                     goto _switch;
                 }
                 return true;
@@ -1645,12 +1638,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
 
     while (is_space(lexer->lookahead)) {
         skip(lexer);
-    }
-
-    if (!error_recovery && valid_symbols[INFIX_GET_IDENTIFIER] && lexer->lookahead == 'g') {
-        bool infix = scan_infix_get_identifier(lexer, valid_symbols[GET]);
-        if (infix) lexer->result_symbol = INFIX_GET_IDENTIFIER;
-        return infix;
     }
 
     if (valid_symbols[DESTRUCTURING_TYPE_START] && !error_recovery && lexer->lookahead == ':') {
@@ -1845,64 +1832,10 @@ static bool scan_constructor_parameter_item(TSLexer *lexer, bool *modifier) {
     return true;
 }
 
-static bool can_follow_infix_get(TSLexer *lexer);
-static bool ends_infix_get_argument(const TSLexer *lexer);
-static bool scan_get_following_statement(TSLexer *lexer);
-static bool scan_get_following_assignment(TSLexer *lexer);
-
-static bool scan_infix_get_identifier(TSLexer *lexer, bool can_be_accessor) {
-    for (const char *word = "get"; *word; word++) {
-        if (lexer->lookahead != *word) return false;
-        advance(lexer);
-    }
-    if (is_identifier_part(lexer->lookahead) || lexer->lookahead == '@') return false;
-    lexer->mark_end(lexer);
-    if (!scan_whitespace_and_comments(lexer, false, false)) return false;
-    bool newline = lexer->lookahead == '\n' || lexer->lookahead == '\r';
-    if (!scan_whitespace_and_comments(lexer, true, false) || ends_infix_get_argument(lexer)) return false;
-    if (newline && can_be_accessor) {
-        return !scan_get_following_statement(lexer);
-    }
-    return can_follow_infix_get(lexer);
-}
-
-static bool can_follow_infix_get(TSLexer *lexer) {
-    if (lexer->lookahead == ':') {
-        advance(lexer);
-        if (lexer->lookahead != ':') return false;
-    }
-    if (lexer->lookahead == '(') {
-        advance(lexer);
-        if (!scan_whitespace_and_comments(lexer, true, false) || lexer->lookahead == ')') return false;
-    }
-    return !ends_infix_get_argument(lexer);
-}
-
-static bool ends_infix_get_argument(const TSLexer *lexer) {
-    int32_t c = lexer->lookahead;
-    return at_eof(lexer) || c == '}' || c == ';' || c == '=';
-}
-
-static const char FOLLOWING_STATEMENT_KEYWORDS[][MAX_WORD_SIZE] = {
-    "for", "while", "do", "",
-};
-
-static const char FOLLOWING_EXPRESSION_KEYWORDS[][MAX_WORD_SIZE] = {
-    "if", "when", "return", "throw", "continue", "break", "",
-};
-
-static int step_following_statement(TSLexer *lexer, bool *companion);
-static bool skip_member_annotations(TSLexer *lexer, bool skip_chars);
 static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);
-static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols, bool initial, char word[MAX_WORD_SIZE]);
 
 // Classifies a semicolon by what follows it: an accessor separator, `LITERAL_SEMICOLON`, or -1 for `SEMI`.
-static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool can_separate_accessors) {
-    // After a property semicolon, a newline before the next token ends the property. A newline inside a
-    // block comment does not count, and an annotation on the same line may itself continue onto later lines.
-    bool initial = can_separate_accessors && valid_symbols[INITIAL_ACCESSOR_SEPARATOR] &&
-                   skip_whitespace_and_comments(lexer, false) &&
-                   lexer->lookahead != '\n' && lexer->lookahead != '\r';
+static int token_after_semicolon(TSLexer *lexer, bool can_separate_accessors) {
     char word[MAX_WORD_SIZE] = {0};
     if (skip_whitespace_and_comments(lexer, true) && lexer->lookahead != '@') {
         read_following_word(lexer, word);
@@ -1910,84 +1843,152 @@ static int token_after_semicolon(TSLexer *lexer, const bool *valid_symbols, bool
         // it; otherwise it separates a `when` entry from the `else` entry that follows.
         if (streq(word, "else")) return scan_else_arrow(lexer) ? -1 : LITERAL_SEMICOLON;
     }
-    if (!can_separate_accessors || (!initial && !valid_symbols[GETTER_SEPARATOR] && !valid_symbols[SETTER_SEPARATOR])) {
-        return -1;
-    }
-    return accessor_after_separator(lexer, valid_symbols, initial, word);
+    return can_separate_accessors && scan_accessor_start(lexer, word) ? ACCESSOR_SEPARATOR : -1;
 }
 
-// Decides the token before a line that starts, after any modifiers, with `get` or `set`, which has been read. A `get` or
-// `set` that does not start an accessor starts a statement, e.g. a call; so does one after a local property, which, as
-// in Kotlin, has no accessors. Before an accessor that follows an accessor with an expression body, a separator ends that
-// body, which an annotation on the accessor would otherwise continue as an annotated trailing lambda.
-static bool ends_before_next_line_accessor(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool setter) {
-    if (in_statements(scanner) || !valid_symbols[setter ? SET : GET] || !scan_accessor_shape(lexer, setter)) {
-        return true;
-    }
-    int separator = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
-    if (!valid_symbols[separator]) return false;
-    lexer->result_symbol = (TSSymbol)separator;
-    return true;
-}
-
-// `word` is the first word after the semicolon, or empty when an annotation or no word follows it.
-// code-gauge-allow functionCognitiveComplexity -- each exit distinguishes a Kotlin separator or accessor prefix.
-static int accessor_after_separator(TSLexer *lexer, const bool *valid_symbols, bool initial, char word[MAX_WORD_SIZE]) {
+// Scans an accessor's annotations and modifiers and its `get` or `set`, and tells whether the rest is an accessor's too.
+// `word` is the first word, already read, or empty.
+// code-gauge-allow functionCognitiveComplexity -- one loop over an accessor's annotations and modifiers
+static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE]) {
     while (word[0] != '\0' || skip_whitespace_and_comments(lexer, true)) {
         if (word[0] == '\0' && lexer->lookahead == '@') {
             // Outside comments and literals, a semicolon ends an unfinished accessor annotation.
-            if (!scan_annotation(lexer, true, true)) return -1;
+            if (!scan_annotation(lexer, true, true)) return false;
             continue;
         }
         if (word[0] == '\0') read_following_word(lexer, word);
-        if (streq(word, "get") || streq(word, "set")) {
-            if (initial) return INITIAL_ACCESSOR_SEPARATOR;
-            bool setter = streq(word, "set");
-            int token = setter ? SETTER_SEPARATOR : GETTER_SEPARATOR;
-            return valid_symbols[token] && scan_accessor_shape(lexer, setter) ? token : -1;
-        }
-        if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return -1;
+        if (streq(word, "get") || streq(word, "set")) return scan_accessor_shape(lexer, streq(word, "set"));
+        if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return false;
         memset(word, 0, MAX_WORD_SIZE);
     }
-    return -1;
+    return false;
 }
 
-static int classify_following_word(TSLexer *lexer, const char *word, bool companion);
-static bool scan_following_constructor(TSLexer *lexer);
-static bool is_following_modifier(const char *word, bool *companion);
-
-static bool scan_get_following_statement(TSLexer *lexer) {
-    bool companion = false;
-    for (;;) {
-        int decision = step_following_statement(lexer, &companion);
-        if (decision >= 0) return decision != 0;
-    }
+// Scans a delegation expression to the `{` that starts the class body, which is its first brace outside parentheses and
+// brackets, except that of an expression with braces, and returns the bit of `delegated_bodies` for it, or 0 if no body follows
+// the expression. The scan is bounded, so that repeated unfinished
+// expressions are not each scanned to the end of the input.
+static uint32_t find_delegated_body(TSLexer *lexer) {
+    TypeLookahead lookahead = {
+        .lexer = {.lookahead = lexer->lookahead, .advance = advance_type_lookahead, .eof = type_lookahead_eof},
+        .source = lexer,
+        .remaining = 4096,
+    };
+    return find_bounded_delegated_body(&lookahead.lexer);
 }
 
-static int step_following_statement(TSLexer *lexer, bool *companion) {
-    if (!skip_member_annotations(lexer, false)) return 0;
-    char word[MAX_WORD_SIZE] = {0};
-    read_following_word(lexer, word);
-    if (!scan_whitespace_and_comments(lexer, false, false)) return at_eof(lexer) || scan_get_following_assignment(lexer);
-    bool line_after_word = lexer->lookahead == '\n' || lexer->lookahead == '\r';
-    if (!scan_whitespace_and_comments(lexer, true, false)) return 1;
-    int decision = classify_following_word(lexer, word, *companion);
-    if (decision >= 0) return decision;
-    if (is_following_modifier(word, companion)) {
-        return is_identifier_start(lexer->lookahead) || lexer->lookahead == '@' ? -1 : 0;
+typedef struct {
+    unsigned depth;
+    unsigned angles;
+    // Whether an object literal, an anonymous function, or a `when` whose braces are still ahead has started.
+    bool braced;
+    // The last character of the previous token, `a` for a word.
+    int32_t previous;
+} DelegationScan;
+
+static bool ends_delegation(TSLexer *lexer, const DelegationScan *scan, bool newline);
+static bool skip_delegation_token(TSLexer *lexer, DelegationScan *scan);
+
+// code-gauge-allow functionCognitiveComplexity -- one loop over the expression's tokens
+static uint32_t find_bounded_delegated_body(TSLexer *lexer) {
+    uint32_t body = 1;
+    DelegationScan scan = {0};
+    while (body != 0) {
+        bool newline = false;
+        bool at_token = scan_whitespace_and_comments(lexer, false, false);
+        if (at_token) {
+            newline = lexer->lookahead == '\n' || lexer->lookahead == '\r';
+            at_token = scan_whitespace_and_comments(lexer, true, false);
+        }
+        if (!at_token) {
+            scan.previous = '/';
+            continue;
+        }
+        if (ends_delegation(lexer, &scan, newline)) return 0;
+        if (lexer->lookahead == '{') {
+            if (scan.depth == 0 && !scan.braced) return body;
+            scan.braced = scan.braced && scan.depth > 0;
+            body <<= 1;
+        }
+        if (!skip_delegation_token(lexer, &scan)) return 0;
     }
-    if (lexer->lookahead != '@') return !line_after_word && scan_get_following_assignment(lexer);
+    return 0;
+}
+
+static bool ends_delegation(TSLexer *lexer, const DelegationScan *scan, bool newline) {
+    int32_t c = lexer->lookahead;
+    if (at_eof(lexer) || c == ';' || c == '}') return true;
+    if (scan->depth > 0) return false;
+    if ((c == ',' && scan->angles == 0) || c == ')' || c == ']') return true;
+    return newline && ends_operand(scan->previous) && !continues_on_next_line(lexer);
+}
+
+// Skips a word, a literal, a pair of braces, or another character. Returns false where a literal or the braces do not
+// end.
+// code-gauge-allow functionNcss -- one switch over the kinds of tokens
+static bool skip_delegation_token(TSLexer *lexer, DelegationScan *scan) {
+    int32_t c = lexer->lookahead;
+    if (is_identifier_part(c)) {
+        char word[MAX_WORD_SIZE] = {0};
+        read_following_word(lexer, word);
+        scan->braced = scan->braced || (scan->depth == 0 && (streq(word, "object") || streq(word, "fun") || streq(word, "when")));
+        scan->previous = 'a';
+        return true;
+    }
+    // Two or more dollars right before a string's quote prefix a multi-dollar string.
+    unsigned dollars = 0;
+    for (; lexer->lookahead == '$'; dollars++) advance(lexer);
+    if (dollars > 0) c = lexer->lookahead;
     advance(lexer);
-    return scan_whitespace_and_comments(lexer, true, false) ? -1 : 0;
+    int32_t previous = scan->previous;
+    scan->previous = c == '{' ? '}' : c;
+    switch (c) {
+        case '(':
+        case '[':
+            scan->depth++;
+            return true;
+        case ')':
+        case ']':
+            scan->depth--;
+            return true;
+        case '<':
+            scan->angles++;
+            return true;
+        case '>':
+            if (scan->angles > 0 && previous != '-') scan->angles--;
+            return true;
+        case '{':
+            return scan_to_closing_bracket(lexer, '{', '}', 0, false);
+        case '"':
+        case '\'':
+        case '`':
+            return scan_string_rest(lexer, c, dollars > 1 ? dollars : 1, 0, false, false);
+        default:
+            return true;
+    }
 }
 
-static bool skip_member_annotations(TSLexer *lexer, bool skip_chars) {
-    while (lexer->lookahead == '@') {
-        if (!scan_member_annotation(lexer, skip_chars) || !scan_whitespace_and_comments(lexer, true, skip_chars)) {
-            return false;
+static bool ends_operand(int32_t c) {
+    return is_identifier_part(c) || c == ')' || c == ']' || c == '}' || c == '"' || c == '\'' || c == '`' || c == '>' ||
+           c == '!';
+}
+
+// Tells whether a token on the next line continues a complete expression or class header.
+static bool continues_on_next_line(TSLexer *lexer) {
+    switch (lexer->lookahead) {
+        case '{':
+        case '.':
+        case '?':
+        case ':':
+        case '&':
+        case '|':
+            return true;
+        default: {
+            char word[MAX_WORD_SIZE] = {0};
+            read_following_word(lexer, word);
+            return streq(word, "as") || streq(word, "else") || streq(word, "where");
         }
     }
-    return true;
 }
 
 static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]) {
@@ -1998,61 +1999,6 @@ static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]) {
         else word[MAX_WORD_SIZE - 2] = '?';
         advance(lexer);
     }
-}
-
-static int classify_following_word(TSLexer *lexer, const char *word, bool companion) {
-    if (find_word(word, FOLLOWING_STATEMENT_KEYWORDS, NULL)) return 1;
-    if (find_word(word, FOLLOWING_EXPRESSION_KEYWORDS, NULL)) return 0;
-    if (streq(word, "fun")) return scan_named_function(lexer, false);
-    if (streq(word, "constructor") && lexer->lookahead == '(') return scan_following_constructor(lexer);
-    if (streq(word, "init") && lexer->lookahead == '{') return 1;
-    if (streq(word, "object")) {
-        return companion || at_eof(lexer) || lexer->lookahead == '}' || is_identifier_start(lexer->lookahead) ||
-               lexer->lookahead == '`';
-    }
-    return find_word(word, DECLARATION_KEYWORDS, NULL) ? 1 : -1;
-}
-
-static bool scan_following_constructor(TSLexer *lexer) {
-    advance(lexer);
-    if (!scan_to_closing_bracket(lexer, '(', ')', 0, false) || !scan_whitespace_and_comments(lexer, true, false)) {
-        return true;
-    }
-    return lexer->lookahead == '{' || lexer->lookahead == ':';
-}
-
-static bool is_following_modifier(const char *word, bool *companion) {
-    if (streq(word, "companion")) {
-        *companion = true;
-        return true;
-    }
-    return find_word(word, MODIFIER_WORDS, NULL) || find_word(word, OTHER_MODIFIER_WORDS, NULL);
-}
-
-static bool scan_get_following_assignment(TSLexer *lexer) {
-    while (!lexer->eof(lexer)) {
-        int32_t c = lexer->lookahead;
-        if (c == '\n' || c == '\r' || c == '}' || c == ';') return false;
-        if (c == '/') {
-            if (!scan_whitespace_and_comments(lexer, false, false) && lexer->lookahead == '=') return true;
-            continue;
-        }
-        advance(lexer);
-        if (c == '=') return lexer->lookahead != '=';
-        if ((c == '+' || c == '-' || c == '*' || c == '%') && lexer->lookahead == '=') return true;
-        if (c == '<' || c == '>' || c == '!') {
-            if (lexer->lookahead == '=') {
-                advance(lexer);
-                if (c == '!' && lexer->lookahead == '=') advance(lexer);
-            }
-        } else if (c == '(' || c == '[' || c == '{') {
-            int32_t close = c == '(' ? ')' : c == '[' ? ']' : '}';
-            if (!scan_to_closing_bracket(lexer, c, close, 0, false)) return false;
-        } else if ((c == '"' || c == '\'' || c == '`') && !scan_literal_rest(lexer, c, 0, false)) {
-            return false;
-        }
-    }
-    return false;
 }
 
 static bool scan_import_end(TSLexer *lexer) {
