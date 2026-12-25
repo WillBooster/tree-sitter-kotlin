@@ -833,6 +833,159 @@ fun f() {
               (identifier))))))))
 
 =========================================
+Type arguments bind to the operand before them
+=========================================
+
+val list = cached ?: ArrayList<Item>(size).also { cached = it }
+val sum = 2 + first<Int>()
+val some = !node.get<Items>(version).isEmpty()
+val same = value shouldBe instanceOf<Expected>()
+val composed = listOf<Pair<@Composable () -> Unit, String>>()
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (binary_expression
+      left: (identifier)
+      right: (call_expression
+        (navigation_expression
+          (call_expression
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier))))
+            (value_arguments
+              (value_argument
+                (identifier))))
+          (identifier))
+        (annotated_lambda
+          (lambda_literal
+            (assignment
+              left: (identifier)
+              right: (identifier)))))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (binary_expression
+      left: (number_literal)
+      right: (call_expression
+        (identifier)
+        (type_arguments
+          (type_projection
+            (user_type
+              (identifier))))
+        (value_arguments))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (unary_expression
+      argument: (call_expression
+        (navigation_expression
+          (call_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier))))
+            (value_arguments
+              (value_argument
+                (identifier))))
+          (identifier))
+        (value_arguments))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (infix_expression
+      (identifier)
+      (identifier)
+      (call_expression
+        (identifier)
+        (type_arguments
+          (type_projection
+            (user_type
+              (identifier))))
+        (value_arguments))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (type_arguments
+        (type_projection
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (function_type
+                  (type_modifiers
+                    (annotation
+                      (user_type
+                        (identifier))))
+                  (function_type_parameters)
+                  (user_type
+                    (identifier))))
+              (type_projection
+                (user_type
+                  (identifier)))))))
+      (value_arguments))))
+
+=========================================
+A less-than sign that opens no type arguments, and type arguments before an annotation
+=========================================
+
+fun f() {
+    if (a < b && c > (d)) return
+    val items = value as List<Item>
+    @Test
+    fun g() {}
+}
+
+---
+
+(source_file
+  (function_declaration
+    name: (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (if_expression
+          condition: (binary_expression
+            left: (binary_expression
+              left: (identifier)
+              right: (identifier))
+            right: (binary_expression
+              left: (identifier)
+              right: (parenthesized_expression
+                (identifier))))
+          consequence: (return_expression))
+        (property_declaration
+          (variable_declaration
+            (identifier))
+          (as_expression
+            left: (identifier)
+            right: (user_type
+              (identifier)
+              (type_arguments
+                (type_projection
+                  (user_type
+                    (identifier)))))))
+        (function_declaration
+          (modifiers
+            (annotation
+              (user_type
+                (identifier))))
+          name: (identifier)
+          (function_value_parameters)
+          (function_body
+            (block)))))))
+
+=========================================
 Calls with arguments and a trailing lambda
 =========================================
 
@@ -1327,6 +1480,8 @@ Callable references
 val a = xs::size
 val b = ::foo
 val c = T::class.java
+val d = Array<List<String>>::class
+val e = xs.map(String?::orEmpty)
 
 ---
 
@@ -1334,7 +1489,7 @@ val c = T::class.java
   (property_declaration
     (variable_declaration
       (identifier))
-    (navigation_expression
+    (callable_reference
       (identifier)
       (identifier)))
   (property_declaration
@@ -1346,9 +1501,34 @@ val c = T::class.java
     (variable_declaration
       (identifier))
     (navigation_expression
-      (navigation_expression
+      (callable_reference
         (identifier))
-      (identifier))))
+      (identifier)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (callable_reference
+      (identifier)
+      (type_arguments
+        (type_projection
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)))))))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (navigation_expression
+        (identifier)
+        (identifier))
+      (value_arguments
+        (value_argument
+          (callable_reference
+            (identifier)
+            (identifier)))))))
 
 ================================================================================
 When entry guards

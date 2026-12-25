@@ -53,6 +53,7 @@ enum TokenType {
     ACCESSOR_PARAMETERS_POSITION,
     BACKING_FIELD_POSITION,
     NULLABLE_MARKER,
+    TYPE_ARGUMENTS_START,
 };
 
 // The grammar's literal `;`, which the scanner leaves to the lexer.
@@ -1067,6 +1068,8 @@ static const char CONSTRUCTOR_WORDS[][MAX_WORD_SIZE] = {
 
 static bool scan_question(TSLexer *lexer, const bool *valid_symbols);
 
+static bool scan_type_arguments_start(TSLexer *lexer);
+
 bool tree_sitter_kotlin_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
     return scan((Scanner *)payload, lexer, valid_symbols, false);
 }
@@ -1298,6 +1301,8 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 }
                 case '?':
                     return scan_question(lexer, valid_symbols);
+                case '<':
+                    return valid_symbols[TYPE_ARGUMENTS_START] && scan_type_arguments_start(lexer);
                 case 'g':
                     if (!error_recovery && valid_symbols[INFIX_GET_IDENTIFIER] && scan_infix_get_identifier(lexer, valid_symbols[GET])) {
                         lexer->result_symbol = INFIX_GET_IDENTIFIER;
@@ -1658,6 +1663,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         lexer->mark_end(lexer);
         lexer->result_symbol = DESTRUCTURING_TYPE_START;
         return has_destructuring_parameter_arrow(lexer);
+    }
+
+    if (lexer->lookahead == '<' && valid_symbols[TYPE_ARGUMENTS_START]) {
+        return scan_type_arguments_start(lexer);
     }
 
     if (lexer->lookahead == '$' && can_start_multi_dollar_string) {
@@ -2241,4 +2250,100 @@ static bool scan_type_arguments(TSLexer *lexer, bool skip_chars, bool stop_at_se
         }
     }
     return true;
+}
+
+static bool scan_type_annotation(TSLexer *lexer);
+
+// Types nested deeper are not recognized, so that of many `<` that open no type arguments (`a < b, a < b, …`), only this
+// many scan the same text.
+#define MAX_TYPE_NESTING 32
+
+// Scans the `<` of type arguments. As in Kotlin's parser, which reads types from the `<` and goes back when they do not
+// reach a `>`, `a < b && c > (d)` and `a < 1` are comparisons, whereas `f(a < b, c > (d))` calls `a`.
+// code-gauge-allow functionCognitiveComplexity -- one loop over the tokens of nested types
+static bool scan_type_arguments_start(TSLexer *lexer) {
+    advance(lexer);
+    lexer->mark_end(lexer);
+    lexer->result_symbol = TYPE_ARGUMENTS_START;
+    // Bit i tells whether the (i + 1)th open bracket is a `<`.
+    uint32_t angles = 1;
+    unsigned depth = 1;
+    // Whether a type or a type parameter's name, a type's modifier, or a parameter list precedes the position.
+    bool type = false, modifier = false, parameters = false;
+    while (depth > 0) {
+        if (!scan_whitespace_and_comments(lexer, true, false)) return false;
+        int32_t c = lexer->lookahead;
+        bool after_type = type && !modifier;
+        bool after_parameters = parameters;
+        bool in_angles = (angles >> (depth - 1)) & 1;
+        modifier = parameters = false;
+        if (is_identifier_start(c)) {
+            char word[MAX_WORD_SIZE] = {0};
+            read_following_word(lexer, word);
+            modifier = streq(word, "in") || streq(word, "out") || streq(word, "suspend");
+            if (after_type || (!modifier && (streq(word, "this") || is_template_keyword(word)))) return false;
+            type = true;
+            if (streq(word, "context") && scan_whitespace_and_comments(lexer, true, false) && lexer->lookahead == '(') {
+                advance(lexer);
+                if (!scan_bracket(lexer, '(', ')', 0, false, true)) return false;
+                modifier = true;
+            }
+            continue;
+        }
+        advance(lexer);
+        switch (c) {
+            case '@':
+                if (after_type || !scan_type_annotation(lexer)) return false;
+                type = false;
+                break;
+            case '`':
+                if (after_type || !scan_literal_rest(lexer, c, 0, false)) return false;
+                type = true;
+                break;
+            case '*':
+                if (after_type) return false;
+                type = true;
+                break;
+            case '(':
+            case '<':
+                if ((c == '<') != after_type || depth == MAX_TYPE_NESTING) return false;
+                angles = c == '<' ? angles | 1u << depth : angles & ~(1u << depth);
+                depth++;
+                type = false;
+                break;
+            case ')':
+            case '>':
+                if (in_angles != (c == '>')) return false;
+                depth--;
+                type = true;
+                parameters = c == ')';
+                break;
+            case '?':
+                if (!after_type || lexer->lookahead == ':') return false;
+                break;
+            case '-':
+                if (!after_parameters || lexer->lookahead != '>') return false;
+                advance(lexer);
+                type = false;
+                break;
+            case ',':
+            case '.':
+            case '&':
+            case ':':
+                if (!after_type || lexer->lookahead == c || (c == ':' && in_angles)) return false;
+                type = false;
+                break;
+            default:
+                return false;
+        }
+    }
+    return true;
+}
+
+// Unlike elsewhere, a `(` after whitespace starts the annotated type (`@Composable () -> Unit`), not arguments.
+static bool scan_type_annotation(TSLexer *lexer) {
+    while (is_identifier_part(lexer->lookahead) || lexer->lookahead == '.') advance(lexer);
+    if (lexer->lookahead != '(') return true;
+    advance(lexer);
+    return scan_bracket(lexer, '(', ')', 0, false, true);
 }
