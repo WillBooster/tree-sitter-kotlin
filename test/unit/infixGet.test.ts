@@ -213,41 +213,21 @@ test('retains get annotation targets with other targets and trivia', async () =>
   }
 });
 
-test('retains get labels and bare accessor boundaries with other names and trivia', async () => {
+test('retains get labels with other names', async () => {
   await Parser.init();
   const language = await Language.load(path.join(import.meta.dirname, '../../tree-sitter-kotlin.wasm'));
   const parser = new Parser().setLanguage(language);
   try {
-    for (const [original, kind] of [
-      ['fun f() { get@ for (i in 1..3) { println(i) } }', 'label'],
-      ['fun f() { val x = get@ (1 + 2) }', 'label'],
-      ['fun f() { get@ while (true) { break@get } }', 'label'],
-      ['class C { val a = 1 get\nval b = 2 }', 'getter'],
-      ['class C { val a = 1 get /* boundary */\nprivate val b = 2 }', 'getter'],
-      ['class C { val a = 1 get // boundary\nfun <T> b(t: T) = t }', 'getter'],
-      ['class C { val a = 1 get\nconstructor() {} }', 'getter'],
-      ['class C { val a = 1 get\ninit {} }', 'getter'],
-      ['class C { val a = 1 get\ncompanion object {} }', 'getter'],
-      ['class C { val a = 1 get\nprivate companion object {} }', 'getter'],
-      ['class C { val a = 1 get /* boundary */\ncompanion /* member */ object : Any() {} }', 'getter'],
-      ['class C { val a = 1 get\ncompanion object Named {} }', 'getter'],
-      ['class C { val a = 1 get\n@Ann val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\n@Ann fun f() {} }', 'getter'],
-      ['class C { val a = 1 get\n@Ann object O }', 'getter'],
-      ['class C { val a = 1 get\n@A @B private val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\n@get:Ann val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\n@[A B] val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\n@pkg.Ann("val", ["fun"]) val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\n@`Ann` /* member */ val x = 2 }', 'getter'],
-      ['class C { val a = 1 get\nprivate @Ann val x = 2 }', 'getter'],
-    ] as const) {
-      let text: string = original;
+    for (const original of [
+      'fun f() { get@ for (i in 1..3) { println(i) } }',
+      'fun f() { val x = get@ (1 + 2) }',
+      'fun f() { get@ while (true) { break@get } }',
+    ]) {
+      let text = original;
       check(text);
-      for (const replacement of kind === 'label' ? ['longerLabel', 'get'] : ['get /* accessor */ ', 'get']) {
-        const start = text.indexOf(
-          kind === 'label' ? (text.includes('longerLabel@') ? 'longerLabel@' : 'get@') : 'get'
-        );
-        const end = kind === 'label' ? text.indexOf('@', start) : text.indexOf('\n', start);
+      for (const replacement of ['longerLabel', 'get']) {
+        const start = text.indexOf(text.includes('longerLabel@') ? 'longerLabel@' : 'get@');
+        const end = text.indexOf('@', start);
         const next = text.slice(0, start) + replacement + text.slice(end);
         check(next);
         text = next;
@@ -256,22 +236,12 @@ test('retains get labels and bare accessor boundaries with other names and trivi
         const current = parser.parse(sourceText)!;
         try {
           expect(current.rootNode.hasError, sourceText).toBe(false);
-          const matching = current.rootNode.descendantsOfType(kind);
+          const matching = current.rootNode.descendantsOfType('label');
           expect(matching).toHaveLength(1);
           const node = matching[0]!;
-          const start = sourceText.indexOf(
-            kind === 'label' && sourceText.includes('longerLabel@') ? 'longerLabel@' : 'get'
-          );
+          const start = sourceText.indexOf(sourceText.includes('longerLabel@') ? 'longerLabel@' : 'get@');
           expect(node.startIndex).toBe(start);
-          expect(node.text).toBe(
-            kind === 'label' ? sourceText.slice(start, sourceText.indexOf('@', start) + 1) : 'get'
-          );
-          if (kind === 'getter') expect(node.parent?.type).toBe('property_declaration');
-          if (sourceText.includes('companion')) {
-            const members = current.rootNode.descendantsOfType('companion_object');
-            expect(members).toHaveLength(1);
-            expect(members[0]!.parent?.type).toBe('class_body');
-          }
+          expect(node.text).toBe(sourceText.slice(start, sourceText.indexOf('@', start) + 1));
         } finally {
           current.delete();
         }

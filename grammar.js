@@ -29,8 +29,10 @@ module.exports = grammar({
   name: 'kotlin',
 
   conflicts: ($) => [
+    [$.modified_type, $.nullable_type],
+    [$._named_destructuring_entry, $.annotated_expression],
+    [$.type, $.nullable_type],
     [$._context_entry, $.parenthesized_type],
-    [$.parameter_modifiers, $.type_modifiers, $.annotated_expression],
     [$.modified_type, $._receiver_type],
     [$._positional_destructuring_entry, $.annotated_expression],
     [$.annotated_expression, $.when_subject],
@@ -39,21 +41,12 @@ module.exports = grammar({
     [$._positional_destructuring_entry, $.primary_expression],
     [$._named_destructuring_entry, $.primary_expression],
     [$._named_destructuring_entry, $._simple_user_type],
-    [$._named_destructuring_entry, $._simple_user_type, $.primary_expression],
     [$._mutable_positional_entry, $._immutable_positional_entry],
     [$._mutable_named_entry, $._immutable_named_entry],
-    [$._named_destructuring_entry, $.type_modifiers, $.annotated_expression],
     [$.if_expression, $.parenthesized_expression],
     [$.class_body, $.enum_class_body],
 
-    [$.binary_expression, $.call_expression],
-    [$.unary_expression, $.binary_expression, $.call_expression],
-    [$.binary_expression, $.in_expression, $.call_expression],
-    [$.binary_expression, $.infix_expression, $.call_expression],
-    [$.binary_expression, $.range_expression, $.call_expression],
-
     [$.user_type],
-    [$._simple_user_type, $.primary_expression],
     [$.parameter, $._simple_user_type],
     [$.parameter_modifiers],
     [$.type, $._receiver_type],
@@ -61,7 +54,6 @@ module.exports = grammar({
     [$.modifiers, $.annotated_expression],
 
     [$.delegation_specifier, $.type_modifiers],
-    [$.annotated_expression, $.type_modifiers],
     [$.parameter_modifiers, $.type_modifiers],
     [$.function_modifier, $._reserved_identifier],
     [$.type_modifiers, $._reserved_identifier],
@@ -75,7 +67,6 @@ module.exports = grammar({
     [$.visibility_modifier, $._reserved_identifier],
     [$.member_modifier, $._reserved_identifier],
     [$.parameter_modifier, $._reserved_identifier],
-    [$.variance_modifier, $._reserved_identifier],
 
     [$.context_parameters, $._reserved_identifier],
     [$._modifier_context_parameters, $._reserved_identifier],
@@ -144,6 +135,8 @@ module.exports = grammar({
     // never scanned: it tells the scanner that a backing field may follow (see `property_declaration`)
     sym('_backing_field_position'),
     '?',
+    // the `<` of `type_arguments` and of `super<T>`
+    sym('_type_arguments_start'),
   ],
 
   // The scanner returns it only before the brace that it found at `_delegation_start`.
@@ -634,8 +627,10 @@ module.exports = grammar({
 
     _receiver_type: ($) => choice($.user_type, $.parenthesized_type, $.nullable_type),
 
-    // `a<B>(c)` also reads as comparisons (`a < B > (c)`); like Kotlin's parser, prefer the type arguments.
-    type_arguments: ($) => prec.dynamic(1, seq('<', commaSep1($.type_projection), optional(','), '>')),
+    // `a<B>(c)` also reads as comparisons (`a < B > (c)`). As in Kotlin, a `<` starts type arguments where they can be
+    // read to their `>`, which the scanner tells.
+    type_arguments: ($) =>
+      seq(alias(sym('_type_arguments_start'), '<'), commaSep1($.type_projection), optional(','), '>'),
 
     type_projection: ($) => choice(seq(repeat($.variance_modifier), $.type), '*'),
 
@@ -852,9 +847,9 @@ module.exports = grammar({
       prec.right(
         choice(
           'super',
-          seq('super', '<', $.type, '>'),
+          seq('super', alias(sym('_type_arguments_start'), '<'), $.type, '>'),
           seq('super@', $.identifier),
-          seq('super', '<', $.type, '>', token.immediate('@'), $.identifier)
+          seq('super', alias(sym('_type_arguments_start'), '<'), $.type, '>', token.immediate('@'), $.identifier)
         )
       ),
 
@@ -956,18 +951,19 @@ module.exports = grammar({
 
     break_expression: ($) => choice('break', seq('break@', field('label', $.identifier))),
 
-    callable_reference: ($) => seq(optional($._receiver_type), '::', choice($.identifier, 'class')),
+    callable_reference: ($) =>
+      prec(
+        PREC.CALL,
+        seq(optional(seq($.expression, optional($.type_arguments), optional('?'))), '::', choice($.identifier, 'class'))
+      ),
 
     navigation_expression: ($) =>
       prec(
         PREC.CALL,
-        choice(
-          seq(
-            $.expression,
-            choice('.', alias(sym('_q_dot'), '?.')),
-            choice($.identifier, $.this_expression, $.parenthesized_expression)
-          ),
-          seq($.expression, '::', choice($.identifier, 'class'))
+        seq(
+          $.expression,
+          choice('.', alias(sym('_q_dot'), '?.')),
+          choice($.identifier, $.this_expression, $.parenthesized_expression)
         )
       ),
 

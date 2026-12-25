@@ -33,81 +33,52 @@ test('uses a Wasm build built from the current parser', () => {
 // and in alternation, each keeping its fastest run, give 9.8 to 11.7 locally; 18 leaves a margin over that and fails
 // for growth faster than about n^1.25.
 test('recovers from an error on each line in linear time', { timeout: 60_000 }, () => {
-  const small = '$ a\n'.repeat(2000);
-  const large = '$ a\n'.repeat(20_000);
-  parseCpuTime(large);
-  parseCpuTime(large);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
-  for (let run = 0; run < 5; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large));
-  }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  // process.threadCpuUsage reports microseconds.
-  expect(largeFastest).toBeLessThan(5_000_000);
+  expectLinearTime((count) => '$ a\n'.repeat(count), 2000);
 });
 
 test('recovers from repeated unfinished destructuring types in linear time', { timeout: 60_000 }, () => {
-  const small = `fun f() {\n${'  xs.map { (a, b):\n  println(i\n'.repeat(500)}}\n`;
-  const large = `fun f() {\n${'  xs.map { (a, b):\n  println(i\n'.repeat(5000)}}\n`;
-  parseCpuTime(large);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
-  for (let run = 0; run < 3; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large));
-  }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  expect(largeFastest).toBeLessThan(5_000_000);
+  expectLinearTime((count) => `fun f() {\n${'  xs.map { (a, b):\n  println(i\n'.repeat(count)}}\n`, 500);
 });
 
 test('recovers from repeated trailing-dot imports with comments in linear time', { timeout: 60_000 }, () => {
-  const small = 'import a.\n/* next */ import b.c\n'.repeat(2000);
-  const large = 'import a.\n/* next */ import b.c\n'.repeat(20_000);
-  parseCpuTime(large);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
-  for (let run = 0; run < 3; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large));
-  }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  expect(largeFastest).toBeLessThan(5_000_000);
+  expectLinearTime((count) => 'import a.\n/* next */ import b.c\n'.repeat(count), 2000);
 });
 
 test('parses repeated unterminated block comments in linear time', { timeout: 60_000 }, () => {
-  const small = `fun f() {\n${'  if (a) b\n  else /* x\n'.repeat(2000)}}\n`;
-  const large = `fun f() {\n${'  if (a) b\n  else /* x\n'.repeat(20_000)}}\n`;
   // A single parse can be shorter than the runner's thread CPU clock resolution.
-  const repetitions = 100;
-  parseCpuTime(large, repetitions);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
-  for (let run = 0; run < 3; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small, repetitions));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large, repetitions));
-  }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  expect(largeFastest / repetitions).toBeLessThan(5_000_000);
+  expectLinearTime((count) => `fun f() {\n${'  if (a) b\n  else /* x\n'.repeat(count)}}\n`, 2000, 20);
 });
 
 // A `/*` in an annotation's string is no comment, so the lookahead for a constructor or an accessor after the
 // annotation must not scan it to the end of the input at every such annotation.
 test('parses comment openers in annotation strings in linear time', { timeout: 60_000 }, () => {
   const unit = 'class X\n@A("a /* b")\nfun f() {}\nobject O {\n  val x: Int\n    @A("a) /* b")\n    get() = 1\n}\n$\n';
-  const small = unit.repeat(1000);
-  const large = unit.repeat(10_000);
-  parseCpuTime(large);
+  expectLinearTime((count) => unit.repeat(count), 1000);
+});
+
+test(
+  'recovers from repeated unfinished context parameters in type arguments in linear time',
+  { timeout: 60_000 },
+  () => {
+    expectLinearTime((count) => `val x = ${'a<context('.repeat(count)}`, 2000);
+  }
+);
+
+function expectLinearTime(createSource: (count: number) => string, count: number, repetitions = 1): void {
+  const small = createSource(count);
+  const large = createSource(count * 10);
+  parseCpuTime(large, repetitions);
+  parseCpuTime(large, repetitions);
   let smallFastest = Infinity;
   let largeFastest = Infinity;
-  for (let run = 0; run < 3; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large));
+  for (let run = 0; run < 5; run++) {
+    smallFastest = Math.min(smallFastest, parseCpuTime(small, repetitions));
+    largeFastest = Math.min(largeFastest, parseCpuTime(large, repetitions));
   }
   expect(largeFastest / smallFastest).toBeLessThan(18);
-  expect(largeFastest).toBeLessThan(5_000_000);
-});
+  // process.threadCpuUsage reports microseconds.
+  expect(largeFastest / repetitions).toBeLessThan(5_000_000);
+}
 
 function parseCpuTime(source: string, repetitions = 1): number {
   const trees = [];

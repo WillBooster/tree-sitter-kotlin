@@ -125,6 +125,9 @@ clone compose-multiplatform-core https://github.com/JetBrains/compose-multiplatf
   '/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/PausableComposition.kt' \
   '/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/composer/gapbuffer/SlotTable.kt'
 
+clone Alcubierre https://github.com/octa-one/Alcubierre 98d9f9c4acbe2d06a77fc3a38d759ac02e50f3b7 \
+  '/alcubierre-core/src/main/kotlin/run/aam/alcubierre/state/RootNavState.kt'
+
 # AGPL-3.0
 clone mirai https://github.com/mamoe/mirai 283f8840d4682cc30fbdd87c66fe76f6a71ff8db \
   '/mirai-core/src/commonTest/kotlin/testFramework/DebugProbes.kt'
