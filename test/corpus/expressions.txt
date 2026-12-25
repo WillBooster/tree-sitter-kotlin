@@ -2575,3 +2575,377 @@ if (a) x = 1 else y = 2
     (assignment
       (identifier)
       (number_literal))))
+
+==============================
+Anonymous functions with untyped parameters
+==============================
+
+val visitor = expressionVisitor(fun(expression) {
+  visit(expression)
+})
+val check = fun(file, isOpen: Boolean): Boolean = isOpen
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (value_arguments
+        (value_argument
+          (anonymous_function
+            (function_value_parameters
+              (parameter
+                (identifier)))
+            (function_body
+              (block
+                (call_expression
+                  (identifier)
+                  (value_arguments
+                    (value_argument
+                      (identifier)))))))))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (anonymous_function
+      (function_value_parameters
+        (parameter
+          (identifier))
+        (parameter
+          (identifier)
+          (user_type
+            (identifier))))
+      (user_type
+        (identifier))
+      (function_body
+        (identifier)))))
+
+==============================
+Lambdas and blocks that start with a parenthesized name
+==============================
+
+val a = update { (item).delete() }
+val b = update { (item) }
+val c = update { (item) -> item }
+val d = when (kind) {
+  Kind.FIRST -> {
+    (first).compareTo(second)
+  }
+  else -> 0
+}
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (annotated_lambda
+        (lambda_literal
+          (call_expression
+            (navigation_expression
+              (parenthesized_expression
+                (identifier))
+              (identifier))
+            (value_arguments))))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (annotated_lambda
+        (lambda_literal
+          (parenthesized_expression
+            (identifier))))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (annotated_lambda
+        (lambda_literal
+          (lambda_parameters
+            (multi_variable_declaration
+              (variable_declaration
+                (identifier))))
+          (identifier)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (when_expression
+      (when_subject
+        (identifier))
+      (when_entry
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (block
+          (call_expression
+            (navigation_expression
+              (parenthesized_expression
+                (identifier))
+              (identifier))
+            (value_arguments
+              (value_argument
+                (identifier))))))
+      (when_entry
+        (number_literal)))))
+
+==============================
+Callable references at the start of a line
+==============================
+
+fun f() {
+  fun work() {}
+  ::work.start()
+  val enabled = when {
+    !visible -> before
+    ::box.isInitialized -> box.enabled
+    else -> before
+  }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (function_declaration
+          (identifier)
+          (function_value_parameters)
+          (function_body
+            (block)))
+        (call_expression
+          (navigation_expression
+            (callable_reference
+              (identifier))
+            (identifier))
+          (value_arguments))
+        (property_declaration
+          (variable_declaration
+            (identifier))
+          (when_expression
+            (when_entry
+              (unary_expression
+                (identifier))
+              (identifier))
+            (when_entry
+              (navigation_expression
+                (callable_reference
+                  (identifier))
+                (identifier))
+              (navigation_expression
+                (identifier)
+                (identifier)))
+            (when_entry
+              (identifier))))))))
+
+==============================
+Parameter modifiers and out as names
+==============================
+
+fun f(vararg vararg: Int) {
+  var vararg = true
+  vararg = false
+  noinline(crossinline)
+  while (i < out.size) out[i]
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters
+      (parameter_modifiers
+        (parameter_modifier))
+      (parameter
+        (identifier)
+        (user_type
+          (identifier))))
+    (function_body
+      (block
+        (property_declaration
+          (variable_declaration
+            (identifier))
+          (identifier))
+        (assignment
+          (identifier)
+          (identifier))
+        (call_expression
+          (identifier)
+          (value_arguments
+            (value_argument
+              (identifier))))
+        (while_statement
+          (binary_expression
+            (identifier)
+            (navigation_expression
+              (identifier)
+              (identifier)))
+          (index_expression
+            (identifier)
+            (identifier)))))))
+
+==============================
+Parenthesized selectors
+==============================
+
+val a = order.(extension.ordering)(1)
+val b = order?.(run)
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (navigation_expression
+        (identifier)
+        (parenthesized_expression
+          (navigation_expression
+            (identifier)
+            (identifier))))
+      (value_arguments
+        (value_argument
+          (number_literal)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (navigation_expression
+      (identifier)
+      (parenthesized_expression
+        (identifier)))))
+
+==============================
+Lines that start with a variable named constructor
+==============================
+
+fun f() {
+  val constructor = find()
+  constructor?.name = "a"
+  constructor to key
+  constructor
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (property_declaration
+          (variable_declaration
+            (identifier))
+          (call_expression
+            (identifier)
+            (value_arguments)))
+        (assignment
+          (navigation_expression
+            (identifier)
+            (identifier))
+          (string_literal
+            (string_content)))
+        (infix_expression
+          (identifier)
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+==============================
+Function types with a nullable receiver in expressions
+==============================
+
+val a = block as Any?.(Any?) -> Unit
+val b = box<Any?.() -> Unit>(1)
+val c = d?.(e)(f)
+val g = { it.this() }
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (as_expression
+      (identifier)
+      (function_type
+        (nullable_type
+          (user_type
+            (identifier)))
+        (function_type_parameters
+          (nullable_type
+            (user_type
+              (identifier))))
+        (user_type
+          (identifier)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (type_arguments
+        (type_projection
+          (function_type
+            (nullable_type
+              (user_type
+                (identifier)))
+            (function_type_parameters)
+            (user_type
+              (identifier)))))
+      (value_arguments
+        (value_argument
+          (number_literal)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (navigation_expression
+        (identifier)
+        (parenthesized_expression
+          (identifier)))
+      (value_arguments
+        (value_argument
+          (identifier)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (lambda_literal
+      (call_expression
+        (navigation_expression
+          (identifier)
+          (this_expression))
+        (value_arguments)))))
+
+==============================
+Repeated underscores in numbers
+==============================
+
+val a = 0b0100__0000 + 0xF__F + 1__000L
+val b = 1__0.5__0
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (binary_expression
+      (binary_expression
+        (number_literal)
+        (number_literal))
+      (number_literal)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (float_literal)))

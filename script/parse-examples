@@ -105,8 +105,25 @@ clone apps-android-wikipedia https://github.com/wikimedia/apps-android-wikipedia
 clone home-assistant-android https://github.com/home-assistant/android f567a4848a84bb4113110a5c1de796984728fa58 \
   '/common/src/main/kotlin/io/homeassistant/companion/android/common/compose/theme/HATextStyle.kt'
 # Apache-2.0
-clone kotlin https://github.com/JetBrains/kotlin 42e5bf68d2216cdd50348dd8d66f9845b0e35bb3 \
-  '/compiler/psi/psi-api/src/org/jetbrains/kotlin/psi/KtCommonFile.kt'
+clone kotlin https://github.com/JetBrains/kotlin cd1cb3ff26c4d9a9a7d0f9fdab22e248ed0e56ba \
+  '/analysis/analysis-api-fir/src/org/jetbrains/kotlin/analysis/api/fir/utils/ConeTypePointer.kt' \
+  '/compiler/psi/psi-api/src/org/jetbrains/kotlin/psi/KtCommonFile.kt' \
+  '/compiler/test-infrastructure/testFixtures/org/jetbrains/kotlin/test/TestStepBuilder.kt' \
+  '/libraries/stdlib/unsigned/src/kotlin/UByteArray.kt' \
+  '/libraries/tools/kotlin-documentation-model/analyzer/src/main/kotlin/org/jetbrains/dokka/plugability/DokkaPlugin.kt'
+# Apache-2.0
+clone intellij-community https://github.com/JetBrains/intellij-community 458efe86ae9f14ea19be24fadc284f67abec3328 \
+  '/java/java-impl/gen/com/intellij/java/impl/dependencySubstitution/LibraryMavenCoordinateEntityModifications.kt' \
+  '/java/java-impl/src/com/intellij/lang/java/actions/CreateMethodAction.kt' \
+  '/platform/core-impl/src/com/intellij/psi/impl/PsiCachedValueImpl.kt' \
+  '/platform/execution-impl/src/com/intellij/execution/impl/RunConfigurable.kt' \
+  '/plugins/kotlin/code-insight/inspections-k2/src/org/jetbrains/kotlin/idea/codeInsight/inspections/VerboseNullabilityAndEmptinessInspection.kt' \
+  '/python/src/com/jetbrains/python/configuration/interpreter/PyWorkspaceStructureConfigurable.kt'
+# Apache-2.0
+clone compose-multiplatform-core https://github.com/JetBrains/compose-multiplatform-core 6296e8bcba1826954ce9c38076c8c540f9598dd6 \
+  '/compose/material3/adaptive/adaptive-layout/src/commonMain/kotlin/androidx/compose/material3/adaptive/layout/PaneExpansionDraggableModifier.kt' \
+  '/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/PausableComposition.kt' \
+  '/compose/runtime/runtime/src/commonMain/kotlin/androidx/compose/runtime/composer/gapbuffer/SlotTable.kt'
 
 # AGPL-3.0
 clone mirai https://github.com/mamoe/mirai 283f8840d4682cc30fbdd87c66fe76f6a71ff8db \

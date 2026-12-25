@@ -39,12 +39,16 @@ module.exports = grammar({
     [$.variable_declaration, $.annotated_expression],
     [$.variable_declaration, $.modifiers, $.annotated_expression],
     [$._positional_destructuring_entry, $.primary_expression],
+    [$._named_destructuring_entry, $.primary_expression],
+    [$._named_destructuring_entry, $._simple_user_type],
     [$._mutable_positional_entry, $._immutable_positional_entry],
     [$._mutable_named_entry, $._immutable_named_entry],
     [$.if_expression, $.parenthesized_expression],
     [$.class_body, $.enum_class_body],
 
     [$.user_type],
+    [$.parameter, $._simple_user_type],
+    [$.parameter_modifiers],
     [$.type, $._receiver_type],
 
     [$.modifiers, $.annotated_expression],
@@ -62,6 +66,7 @@ module.exports = grammar({
     [$.inheritance_modifier, $._reserved_identifier],
     [$.visibility_modifier, $._reserved_identifier],
     [$.member_modifier, $._reserved_identifier],
+    [$.parameter_modifier, $._reserved_identifier],
 
     [$.context_parameters, $._reserved_identifier],
     [$._modifier_context_parameters, $._reserved_identifier],
@@ -90,8 +95,6 @@ module.exports = grammar({
     sym('_multi_dollar_string_content'),
     sym('_multi_dollar_interpolation_start'),
     sym('_multi_dollar_string_end'),
-    // used to check if a preceding annotation should not have an automatic _semi inserted
-    'constructor',
     // used to check if we can parse a comment
     '$',
     // used to check if a modifier alone on its line belongs to a declaration on the next line
@@ -127,7 +130,8 @@ module.exports = grammar({
     sym('_unterminated_block_comment'),
     // a semicolon or nothing before an accessor of a property, which only the scanner tells from a call or an infix function
     sym('_accessor_separator'),
-    sym('_accessor_parameters_position'),
+    // never scanned: it tells the scanner that a `(` on the next line does not start a statement
+    sym('_next_line_parenthesis'),
     // never scanned: it tells the scanner that a backing field may follow (see `property_declaration`)
     sym('_backing_field_position'),
     '?',
@@ -206,7 +210,7 @@ module.exports = grammar({
         'file',
         ':',
         choice(seq('[', repeat1($._unescaped_annotation), ']'), $._unescaped_annotation),
-        sym('_semi')
+        optional(sym('_semi'))
       ),
 
     package_header: ($) => seq('package', $.qualified_identifier, optional(';')),
@@ -295,6 +299,8 @@ module.exports = grammar({
         optional($.class_body)
       ),
 
+    companion_block: ($) => seq('companion', $.class_body),
+
     anonymous_initializer: ($) => seq('init', optional(sym('_unseparated_member_start')), $.block),
 
     secondary_constructor: ($) =>
@@ -369,12 +375,27 @@ module.exports = grammar({
         ')'
       ),
 
-    parameter: ($) => seq($._identifier, ':', $.type),
+    // Only the parameters of an anonymous function may omit their type, but the compiler rejects the others anyway.
+    parameter: ($) => seq($._identifier, optional(seq(':', $.type))),
+
+    _typed_parameter: ($) => seq($._identifier, ':', $.type),
 
     delegation_specifiers: ($) => commaSep1($.delegation_specifier),
 
     delegation_specifier: ($) =>
-      prec.right(seq(repeat($.annotation), choice($.constructor_invocation, $.explicit_delegation, $.type))),
+      prec.right(
+        seq(
+          repeat($.annotation),
+          choice(
+            $.constructor_invocation,
+            $.explicit_delegation,
+            $.type,
+            // never parsed: it only marks this position for the scanner, with fewer parse states than an optional marker in
+            // `constructor_invocation`, which annotations share
+            seq($.user_type, sym('_next_line_parenthesis'))
+          )
+        )
+      ),
 
     variable_declaration: ($) => prec(1, seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)))),
 
@@ -389,7 +410,7 @@ module.exports = grammar({
     _positional_destructuring_entry: ($) => seq(repeat($.annotation), $._identifier, optional(seq(':', $.type))),
 
     _named_destructuring_entry: ($) =>
-      prec(1, seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier)))),
+      seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier))),
 
     destructuring_declaration: ($) =>
       seq(
@@ -433,12 +454,11 @@ module.exports = grammar({
 
     setter: ($) => prec.right(seq(optional($.modifiers), 'set', optional(seq($._setter_parameters, $.function_body)))),
 
-    _getter_parameters: ($) =>
-      seq(optional(sym('_accessor_parameters_position')), '(', ')', optional(seq(':', $.type))),
+    _getter_parameters: ($) => seq(optional(sym('_next_line_parenthesis')), '(', ')', optional(seq(':', $.type))),
 
     _setter_parameters: ($) =>
       seq(
-        optional(sym('_accessor_parameters_position')),
+        optional(sym('_next_line_parenthesis')),
         '(',
         optional($.parameter_modifiers),
         $.identifier,
@@ -494,7 +514,7 @@ module.exports = grammar({
     _class_member_with_separator: ($) => seq($.class_member_declaration, sym('_semi')),
 
     class_member_declaration: ($) =>
-      choice($.declaration, $.companion_object, $.anonymous_initializer, $.secondary_constructor),
+      choice($.declaration, $.companion_object, $.companion_block, $.anonymous_initializer, $.secondary_constructor),
 
     _annotations: ($) => repeat1($.annotation),
 
@@ -626,7 +646,7 @@ module.exports = grammar({
     // Context parameters (`context(scope: Scope)`, Kotlin 2.2) and the older context receivers (`context(Scope)`).
     context_parameters: ($) => seq('context', $._type_list),
 
-    _context_entry: ($) => choice(seq(optional($.parameter_modifiers), $.parameter), $.type),
+    _context_entry: ($) => choice(seq(optional($.parameter_modifiers), alias($._typed_parameter, $.parameter)), $.type),
 
     // Directly in a statement list, Kotlin reads `context(…)` with only types as a call, e.g. before a local declaration
     // on the next line, so the scanner ends such a list among modifiers only elsewhere. A list with a named parameter
@@ -639,7 +659,7 @@ module.exports = grammar({
           seq(commaSep1($.type), optional(','), ')', sym('_context_end')),
           seq(
             repeat(seq($.type, ',')),
-            seq(optional($.parameter_modifiers), $.parameter),
+            seq(optional($.parameter_modifiers), alias($._typed_parameter, $.parameter)),
             repeat(seq(',', $._context_entry)),
             optional(','),
             ')'
@@ -938,7 +958,14 @@ module.exports = grammar({
       ),
 
     navigation_expression: ($) =>
-      prec(PREC.CALL, seq($.expression, choice('.', alias(sym('_q_dot'), '?.')), $.identifier)),
+      prec(
+        PREC.CALL,
+        seq(
+          $.expression,
+          choice('.', alias(sym('_q_dot'), '?.')),
+          choice($.identifier, $.this_expression, $.parenthesized_expression)
+        )
+      ),
 
     object_literal: ($) => seq('object', optional(seq(':', $.delegation_specifiers)), $.class_body),
 
@@ -1021,13 +1048,9 @@ module.exports = grammar({
     escape_sequence: () => token.immediate(prec(1, seq('\\', choice(/[^xu0-7]/, /u[0-9a-fA-F]{4}/)))),
 
     number_literal: () => {
-      const separator = '_';
-      const decimal = /[0-9]+/;
-      const hex = /[0-9a-fA-F]/;
-      const bin = /[01]/;
-      const decimalDigits = seq(repeat1(decimal), repeat(seq(separator, repeat1(decimal))));
-      const hexDigits = seq(repeat1(hex), repeat(seq(separator, repeat1(hex))));
-      const binDigits = seq(repeat1(bin), repeat(seq(separator, repeat1(bin))));
+      const decimalDigits = /[0-9](_*[0-9])*/;
+      const hexDigits = /[0-9a-fA-F](_*[0-9a-fA-F])*/;
+      const binDigits = /[01](_*[01])*/;
 
       return token(
         seq(choice(decimalDigits, seq(/0[xX]/, hexDigits), seq(/0[bB]/, binDigits)), optional(/([lL]|[uU][lL]?)/))
@@ -1035,16 +1058,14 @@ module.exports = grammar({
     },
 
     float_literal: () => {
-      const separator = '_';
-      const decimal = /[0-9]+/;
-      const exponent = /[eE][+-]?[0-9]+/;
-      const decimalDigits = seq(repeat1(decimal), repeat(seq(separator, repeat1(decimal))));
+      const exponent = /[eE][+-]?[0-9](_*[0-9])*/;
+      const decimalDigits = /[0-9](_*[0-9])*/;
 
       return token(
         seq(
           choice(
             seq(decimalDigits, exponent, optional(/[fF]/)),
-            seq(optional(decimalDigits), '.', repeat1(decimalDigits), optional(exponent), optional(/[fF]/)),
+            seq(optional(decimalDigits), '.', decimalDigits, optional(exponent), optional(/[fF]/)),
             seq(decimalDigits, /[fF]/)
           )
         )
@@ -1073,6 +1094,7 @@ module.exports = grammar({
           'annotation',
           'const',
           'constructor',
+          'crossinline',
           'data',
           'enum',
           'expect',
@@ -1084,8 +1106,10 @@ module.exports = grammar({
           'inner',
           'internal',
           'lateinit',
+          'noinline',
           'open',
           'operator',
+          'out',
           'override',
           'private',
           'protected',
@@ -1095,6 +1119,7 @@ module.exports = grammar({
           'suspend',
           'tailrec',
           'value',
+          'vararg',
           'context'
         ),
         $.identifier
