@@ -272,10 +272,10 @@ test('retains incomplete annotated constructor recovery nodes and ranges', () =>
       ],
       [
         'class Foo\n @Marker\n public constructor',
-        '(source_file (class_declaration name: (identifier)) (ERROR (annotation (user_type (identifier))) (identifier) (identifier)))',
+        '(source_file (class_declaration name: (identifier)) (annotated_expression (annotation (user_type (identifier))) (infix_expression (identifier) (identifier) (MISSING identifier))))',
         [
           ['class_declaration', 'class Foo', 0, 9],
-          ['ERROR', '@Marker\n public constructor', 11, 38],
+          ['annotated_expression', '@Marker\n public constructor', 11, 38],
         ],
       ],
     ] as const) {

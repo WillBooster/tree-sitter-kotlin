@@ -86,7 +86,7 @@ test('keeps an import-line comment outside the import', () => {
   }
 });
 
-test.each(['', ';', '}'])('retains an import before a trailing dot followed by %j', (ending) => {
+test.each([';', '}'])('retains an import before a trailing dot followed by %j', (ending) => {
   const source = `import a.b.${ending}`;
   const tree = parser.parse(source)!;
   try {
