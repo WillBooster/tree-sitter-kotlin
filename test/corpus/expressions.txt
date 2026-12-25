@@ -3000,3 +3000,83 @@ val b = map set
       (identifier)
       (identifier)
       (identifier))))
+
+=========================================
+Annotations with type arguments, brackets, or backticks in type arguments
+=========================================
+
+val a: Map<B, @C<D> E> = f<@[G H] I, @`j k`<@L<M> N>(1) O, @P () -> Q>()
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier)
+      (user_type
+        (identifier)
+        (type_arguments
+          (type_projection
+            (user_type
+              (identifier)))
+          (type_projection
+            (modified_type
+              (type_modifiers
+                (annotation
+                  (user_type
+                    (identifier)
+                    (type_arguments
+                      (type_projection
+                        (user_type
+                          (identifier)))))))
+              (user_type
+                (identifier)))))))
+    (call_expression
+      (identifier)
+      (type_arguments
+        (type_projection
+          (modified_type
+            (type_modifiers
+              (annotation
+                (user_type
+                  (identifier))
+                (user_type
+                  (identifier))))
+            (user_type
+              (identifier))))
+        (type_projection
+          (modified_type
+            (type_modifiers
+              (annotation
+                (constructor_invocation
+                  (user_type
+                    (identifier)
+                    (type_arguments
+                      (type_projection
+                        (modified_type
+                          (type_modifiers
+                            (annotation
+                              (user_type
+                                (identifier)
+                                (type_arguments
+                                  (type_projection
+                                    (user_type
+                                      (identifier)))))))
+                          (user_type
+                            (identifier))))))
+                  (value_arguments
+                    (value_argument
+                      (number_literal))))))
+            (user_type
+              (identifier))))
+        (type_projection
+          (modified_type
+            (type_modifiers
+              (annotation
+                (user_type
+                  (identifier))))
+            (function_type
+              (function_type_parameters)
+              (user_type
+                (identifier))))))
+      (value_arguments))))

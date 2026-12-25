@@ -2133,6 +2133,7 @@ static bool scan_type_arguments(TSLexer *lexer, bool stop_at_separator) {
 
 static bool scan_type_word(TSLexer *lexer, bool *modifier, bool *context);
 static bool scan_type_annotation(TSLexer *lexer);
+static bool scan_type_annotation_arguments(TSLexer *lexer);
 
 // Types nested deeper are not recognized, so that of many `<` that open no type arguments (`a < b, a < b, …`), only this
 // many scan the same text.
@@ -2145,8 +2146,9 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
     advance(lexer);
     lexer->mark_end(lexer);
     lexer->result_symbol = TYPE_ARGUMENTS_START;
-    // Bit i tells whether the (i + 1)th open bracket is a `<`, or the `(` of context parameters.
-    uint32_t angles = 1, contexts = 0;
+    // Bit i tells whether the (i + 1)th open bracket is a `<`, or belongs to context parameters or an annotation, which
+    // precede a type.
+    uint32_t angles = 1, prefixes = 0;
     unsigned depth = 1;
     // Whether a type or a type parameter's name, a type's modifier, a parameter list, or a type that has no members
     // precedes the position.
@@ -2168,6 +2170,13 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
             case '@':
                 if (after_type || !scan_type_annotation(lexer)) return false;
                 type = false;
+                if (!scan_whitespace_and_comments(lexer, true, false)) return false;
+                if (lexer->lookahead != '<') break;
+                if (depth == MAX_TYPE_NESTING) return false;
+                advance(lexer);
+                angles |= 1u << depth;
+                prefixes |= 1u << depth;
+                depth++;
                 break;
             case '`':
             case '*':
@@ -2178,7 +2187,7 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
             case '<':
                 if ((c == '<') != (after_type && !(after_context && c == '(')) || depth == MAX_TYPE_NESTING) return false;
                 angles = c == '<' ? angles | 1u << depth : angles & ~(1u << depth);
-                contexts = after_context && c == '(' ? contexts | 1u << depth : contexts & ~(1u << depth);
+                prefixes = after_context && c == '(' ? prefixes | 1u << depth : prefixes & ~(1u << depth);
                 depth++;
                 type = false;
                 break;
@@ -2187,8 +2196,8 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
                 if (in_angles != (c == '>')) return false;
                 depth--;
                 type = true;
-                // Context parameters precede a type like a modifier.
-                modifier = (contexts >> depth) & 1;
+                modifier = (prefixes >> depth) & 1;
+                if (modifier && c == '>' && !scan_type_annotation_arguments(lexer)) return false;
                 parameters = memberless = c == ')' && !modifier;
                 break;
             case '?':
@@ -2229,9 +2238,22 @@ static bool scan_type_word(TSLexer *lexer, bool *modifier, bool *context) {
     return *modifier || !(streq(word, "this") || is_template_keyword(word));
 }
 
-// Unlike elsewhere, a `(` after whitespace starts the annotated type (`@Composable () -> Unit`), not arguments.
+// Scans an annotation up to its type arguments, if any.
 static bool scan_type_annotation(TSLexer *lexer) {
-    while (is_identifier_part(lexer->lookahead) || lexer->lookahead == '.') advance(lexer);
+    if (lexer->lookahead == '[') {
+        advance(lexer);
+        return scan_bracket(lexer, '[', ']', 0, false, true);
+    }
+    while (is_identifier_part(lexer->lookahead) || lexer->lookahead == '.' || lexer->lookahead == '`') {
+        bool quoted = lexer->lookahead == '`';
+        advance(lexer);
+        if (quoted && !scan_string_rest(lexer, '`', 1, 0, false, false)) return false;
+    }
+    return scan_type_annotation_arguments(lexer);
+}
+
+// Unlike elsewhere, a `(` after whitespace starts the annotated type (`@Composable () -> Unit`), not arguments.
+static bool scan_type_annotation_arguments(TSLexer *lexer) {
     if (lexer->lookahead != '(') return true;
     advance(lexer);
     return scan_bracket(lexer, '(', ')', 0, false, true);
