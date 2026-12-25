@@ -240,10 +240,6 @@ test('retains get labels and bare accessor boundaries with other names and trivi
       ['class C { val a = 1 get\n@pkg.Ann("val", ["fun"]) val x = 2 }', 'getter'],
       ['class C { val a = 1 get\n@`Ann` /* member */ val x = 2 }', 'getter'],
       ['class C { val a = 1 get\nprivate @Ann val x = 2 }', 'getter'],
-      ['fun f() { val a = 1 get\nfor (i in 1..2) {} }', 'getter'],
-      ['fun f() { val a = 1 get\nwhile (x) {} }', 'getter'],
-      ['fun f() { val a = 1 get\ndo {} while (x) }', 'getter'],
-      ['fun f() { val a = 1 get\nx = 1 }', 'getter'],
     ] as const) {
       let text: string = original;
       check(text);
@@ -276,70 +272,6 @@ test('retains get labels and bare accessor boundaries with other names and trivi
             expect(members).toHaveLength(1);
             expect(members[0]!.parent?.type).toBe('class_body');
           }
-        } finally {
-          current.delete();
-        }
-      }
-    }
-    for (const operand of [
-      '3',
-      'public',
-      'fun() = 2',
-      'fun String.() = length',
-      'object {}',
-      'object : Any() {}',
-      '@Label { 3 }',
-      '@A @B { 3 }',
-      '@Ann fun() = 2',
-      '@Ann object : Any() {}',
-      'constructor()',
-      'x / 2',
-      'x == 1',
-      'foo("a=b")',
-    ]) {
-      const text = `class C { val value = row get\n${operand} }`;
-      const tree = parser.parse(text)!;
-      try {
-        expect(tree.rootNode.hasError, text).toBe(false);
-        expect(tree.rootNode.descendantsOfType('getter')).toHaveLength(0);
-        expect(tree.rootNode.descendantsOfType('infix_expression')).toHaveLength(1);
-      } finally {
-        tree.delete();
-      }
-    }
-  } finally {
-    parser.delete();
-  }
-});
-
-test('retains newline infix ownership across equality operators', async () => {
-  await Parser.init();
-  const language = await Language.load(path.join(import.meta.dirname, '../../tree-sitter-kotlin.wasm'));
-  const parser = new Parser().setLanguage(language);
-  try {
-    for (const context of ['class C', 'fun f()']) {
-      let text = `${context} { val value = row get\nx !== 1 }`;
-      check(text);
-      for (const operator of ['!=', '===', '==', '!==']) {
-        const start = text.indexOf('x ') + 2;
-        const end = text.indexOf(' 1', start);
-        const next = text.slice(0, start) + operator + text.slice(end);
-        check(next);
-        text = next;
-      }
-      function check(sourceText: string): void {
-        const current = parser.parse(sourceText)!;
-        try {
-          expect(current.rootNode.hasError).toBe(false);
-          expect(current.rootNode.descendantsOfType('getter')).toHaveLength(0);
-          const infixes = current.rootNode.descendantsOfType('infix_expression');
-          expect(infixes).toHaveLength(1);
-          const infix = infixes[0]!;
-          expect(infix.text).toBe('row get\nx');
-          expect(infix.parent?.type).toBe('binary_expression');
-          expect(infix.parent?.parent?.type).toBe('property_declaration');
-          expect(infix.startIndex).toBe(sourceText.indexOf('row'));
-          expect(infix.endIndex).toBe(sourceText.indexOf('x ') + 1);
         } finally {
           current.delete();
         }

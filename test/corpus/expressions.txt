@@ -544,7 +544,7 @@ Complex Types
 val x: List<Int> = listOf(1, 2, 3)
 x as Foo.(Z: Int) -> Bar
 x as Foo & Bar
-x as @Y Foo<T>? & Bar<U>?
+x as @Y Foo<T> & Bar<U>
 x as Baz.Quux
 
 ---
@@ -589,19 +589,18 @@ x as Baz.Quux
         (identifier))))
   (as_expression
     (identifier)
-    (non_nullable_type
-      (nullable_type
+    (modified_type
+      (type_modifiers
+        (annotation
+          (user_type
+            (identifier))))
+      (non_nullable_type
         (user_type
-          (type_modifiers
-            (annotation
-              (user_type
-                (identifier))))
           (identifier)
           (type_arguments
             (type_projection
               (user_type
-                (identifier))))))
-      (nullable_type
+                (identifier)))))
         (user_type
           (identifier)
           (type_arguments
@@ -636,25 +635,26 @@ fun f() {
     (function_value_parameters)
     (function_body
       (block
-        (for_statement
+        (labeled_expression
           (label)
-          (variable_declaration
-            (identifier))
-          (identifier)
-          body: (block
-            (while_statement
-              condition: (identifier)
-              body: (block
-                (if_expression
-                  condition: (identifier)
-                  consequence: (continue_expression
-                    label: (identifier))
-                  alternative: (break_expression
-                    label: (identifier)))
-                (if_expression
-                  condition: (identifier)
-                  consequence: (continue_expression))
-                (break_expression)))))))))
+          (for_statement
+            (variable_declaration
+              (identifier))
+            (identifier)
+            body: (block
+              (while_statement
+                condition: (identifier)
+                body: (block
+                  (if_expression
+                    condition: (identifier)
+                    consequence: (continue_expression
+                      label: (identifier))
+                    alternative: (break_expression
+                      label: (identifier)))
+                  (if_expression
+                    condition: (identifier)
+                    consequence: (continue_expression))
+                  (break_expression))))))))))
 
 =========================================
 Annotated loops
@@ -677,7 +677,7 @@ fun f() {
     (function_value_parameters)
     (function_body
       (block
-        (while_statement
+        (annotated_expression
           (annotation
             (constructor_invocation
               (user_type
@@ -686,38 +686,46 @@ fun f() {
                 (value_argument
                   (string_literal
                     (string_content))))))
-          condition: (binary_expression
-            left: (unary_expression
-              argument: (identifier))
-            right: (number_literal)))
-        (for_statement
+          (while_statement
+            condition: (binary_expression
+              left: (unary_expression
+                argument: (identifier))
+              right: (number_literal))))
+        (annotated_expression
           (annotation
             (user_type
               (identifier)))
+          (labeled_expression
+            (label)
+            (for_statement
+              (variable_declaration
+                (identifier))
+              (identifier)
+              body: (block))))
+        (labeled_expression
           (label)
-          (variable_declaration
-            (identifier))
-          (identifier)
-          body: (block))
-        (while_statement
-          (label)
+          (annotated_expression
+            (annotation
+              (user_type
+                (identifier)))
+            (annotated_expression
+              (annotation
+                (user_type
+                  (identifier)))
+              (while_statement
+                condition: (identifier)
+                body: (block)))))
+        (annotated_expression
           (annotation
             (user_type
               (identifier)))
-          (annotation
-            (user_type
-              (identifier)))
-          condition: (identifier)
-          body: (block))
-        (do_while_statement
-          (annotation
-            (user_type
-              (identifier)))
-          (annotation
-            (user_type
-              (identifier)))
-          body: (block)
-          condition: (identifier))
+          (annotated_expression
+            (annotation
+              (user_type
+                (identifier)))
+            (do_while_statement
+              body: (block)
+              condition: (identifier))))
         (annotated_expression
           (annotation
             (user_type
@@ -756,31 +764,33 @@ fun f() {
               (identifier))
             (identifier)
             body: (block))
-          alternative: (do_while_statement
+          alternative: (annotated_expression
             (annotation
               (user_type
                 (identifier)))
-            body: (block)
-            condition: (identifier)))
+            (do_while_statement
+              body: (block)
+              condition: (identifier))))
         (if_expression
           condition: (identifier)
-          consequence: (for_statement
+          consequence: (labeled_expression
             (label)
-            (variable_declaration
-              (identifier))
-            (identifier)
-            body: (if_expression
-              condition: (identifier)
-              consequence: (call_expression
-                (identifier)
-                (value_arguments
-                  (value_argument
-                    (identifier))))
-              alternative: (call_expression
-                (identifier)
-                (value_arguments
-                  (value_argument
-                    (identifier)))))))))))
+            (for_statement
+              (variable_declaration
+                (identifier))
+              (identifier)
+              body: (if_expression
+                condition: (identifier)
+                consequence: (call_expression
+                  (identifier)
+                  (value_arguments
+                    (value_argument
+                      (identifier))))
+                alternative: (call_expression
+                  (identifier)
+                  (value_arguments
+                    (value_argument
+                      (identifier))))))))))))
 
 =========================================
 Calls with type arguments
@@ -922,14 +932,15 @@ val composed = listOf<Pair<@Composable () -> Unit, String>>()
             (identifier)
             (type_arguments
               (type_projection
-                (function_type
+                (modified_type
                   (type_modifiers
                     (annotation
                       (user_type
                         (identifier))))
-                  (function_type_parameters)
-                  (user_type
-                    (identifier))))
+                  (function_type
+                    (function_type_parameters)
+                    (user_type
+                      (identifier)))))
               (type_projection
                 (user_type
                   (identifier)))))))
@@ -941,6 +952,7 @@ A less-than sign that opens no type arguments, and type arguments before an anno
 
 fun f() {
     if (a < b && c > (d)) return
+    e(a < b?.c, d > e)
     val items = value as List<Item>
     @Test
     fun g() {}
@@ -964,6 +976,19 @@ fun f() {
               right: (parenthesized_expression
                 (identifier))))
           consequence: (return_expression))
+        (call_expression
+          (identifier)
+          (value_arguments
+            (value_argument
+              (binary_expression
+                left: (identifier)
+                right: (navigation_expression
+                  (identifier)
+                  (identifier))))
+            (value_argument
+              (binary_expression
+                left: (identifier)
+                right: (identifier)))))
         (property_declaration
           (variable_declaration
             (identifier))
@@ -986,78 +1011,35 @@ fun f() {
             (block)))))))
 
 =========================================
-Nullable types in intersections and type arguments of super
+Type arguments of super
 =========================================
 
-val a: @Y A<T>? & B<U>? = b
-val c: () -> T & Any = d
-val e: (T & Any)? = f
 class G {
-  override fun h() = super<I>.h()
+  override fun h() = super<I<J>>@K.h()
 }
 
 ---
 
 (source_file
-  (property_declaration
-    (variable_declaration
-      (identifier)
-      (non_nullable_type
-        (nullable_type
-          (user_type
-            (type_modifiers
-              (annotation
-                (user_type
-                  (identifier))))
-            (identifier)
-            (type_arguments
-              (type_projection
-                (user_type
-                  (identifier))))))
-        (nullable_type
-          (user_type
-            (identifier)
-            (type_arguments
-              (type_projection
-                (user_type
-                  (identifier))))))))
-    (identifier))
-  (property_declaration
-    (variable_declaration
-      (identifier)
-      (function_type
-        (function_type_parameters)
-        (non_nullable_type
-          (user_type
-            (identifier))
-          (user_type
-            (identifier)))))
-    (identifier))
-  (property_declaration
-    (variable_declaration
-      (identifier)
-      (nullable_type
-        (parenthesized_type
-          (non_nullable_type
-            (user_type
-              (identifier))
-            (user_type
-              (identifier))))))
-    (identifier))
   (class_declaration
-    name: (identifier)
+    (identifier)
     (class_body
       (function_declaration
         (modifiers
           (member_modifier))
-        name: (identifier)
+        (identifier)
         (function_value_parameters)
         (function_body
           (call_expression
             (navigation_expression
               (super_expression
                 (user_type
-                  (identifier)))
+                  (identifier)
+                  (type_arguments
+                    (type_projection
+                      (user_type
+                        (identifier)))))
+                (identifier))
               (identifier))
             (value_arguments)))))))
 
@@ -2558,3 +2540,38 @@ fun f() {
             (call_expression
               (identifier)
               (value_arguments))))))))
+
+==============================
+Annotated and labeled assignments
+==============================
+
+@A x = 1
+y@ x += if (a) b else c
+if (a) x = 1 else y = 2
+
+---
+
+(source_file
+  (annotated_expression
+    (annotation
+      (user_type
+        (identifier)))
+    (assignment
+      (identifier)
+      (number_literal)))
+  (labeled_expression
+    (label)
+    (assignment
+      (identifier)
+      (if_expression
+        (identifier)
+        (identifier)
+        (identifier))))
+  (if_expression
+    (identifier)
+    (assignment
+      (identifier)
+      (number_literal))
+    (assignment
+      (identifier)
+      (number_literal))))

@@ -52,11 +52,23 @@
     "named": true,
     "subtypes": [
       {
+        "type": "assignment",
+        "named": true
+      },
+      {
         "type": "break_expression",
         "named": true
       },
       {
         "type": "continue_expression",
+        "named": true
+      },
+      {
+        "type": "do_while_statement",
+        "named": true
+      },
+      {
+        "type": "for_statement",
         "named": true
       },
       {
@@ -73,6 +85,10 @@
       },
       {
         "type": "throw_expression",
+        "named": true
+      },
+      {
+        "type": "while_statement",
         "named": true
       }
     ]
@@ -170,10 +186,6 @@
         "named": true
       },
       {
-        "type": "spread_expression",
-        "named": true
-      },
-      {
         "type": "string_literal",
         "named": true
       },
@@ -204,10 +216,6 @@
     "named": true,
     "subtypes": [
       {
-        "type": "assignment",
-        "named": true
-      },
-      {
         "type": "declaration",
         "named": true
       },
@@ -216,19 +224,7 @@
         "named": true
       },
       {
-        "type": "do_while_statement",
-        "named": true
-      },
-      {
         "type": "expression",
-        "named": true
-      },
-      {
-        "type": "for_statement",
-        "named": true
-      },
-      {
-        "type": "while_statement",
         "named": true
       }
     ]
@@ -238,11 +234,11 @@
     "named": true,
     "subtypes": [
       {
-        "type": "dynamic",
-        "named": false
+        "type": "function_type",
+        "named": true
       },
       {
-        "type": "function_type",
+        "type": "modified_type",
         "named": true
       },
       {
@@ -318,11 +314,11 @@
           "named": true
         },
         {
-          "type": "type",
+          "type": "use_site_target",
           "named": true
         },
         {
-          "type": "use_site_target",
+          "type": "user_type",
           "named": true
         }
       ]
@@ -883,7 +879,7 @@
       "required": true,
       "types": [
         {
-          "type": "type",
+          "type": "user_type",
           "named": true
         },
         {
@@ -899,7 +895,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "parameter",
@@ -1006,27 +1002,11 @@
         "required": false,
         "types": [
           {
-            "type": "assignment",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
           {
-            "type": "do_while_statement",
-            "named": true
-          },
-          {
             "type": "expression",
-            "named": true
-          },
-          {
-            "type": "for_statement",
-            "named": true
-          },
-          {
-            "type": "while_statement",
             "named": true
           }
         ]
@@ -1041,20 +1021,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "annotation",
-          "named": true
-        },
-        {
-          "type": "label",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -1135,7 +1101,7 @@
           "named": true
         },
         {
-          "type": "type",
+          "type": "user_type",
           "named": true
         }
       ]
@@ -1165,27 +1131,11 @@
         "required": false,
         "types": [
           {
-            "type": "assignment",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
           {
-            "type": "do_while_statement",
-            "named": true
-          },
-          {
             "type": "expression",
-            "named": true
-          },
-          {
-            "type": "for_statement",
-            "named": true
-          },
-          {
-            "type": "while_statement",
             "named": true
           }
         ]
@@ -1201,10 +1151,6 @@
         },
         {
           "type": "expression",
-          "named": true
-        },
-        {
-          "type": "label",
           "named": true
         },
         {
@@ -1311,10 +1257,6 @@
         {
           "type": "type",
           "named": true
-        },
-        {
-          "type": "type_modifiers",
-          "named": true
         }
       ]
     }
@@ -1329,6 +1271,10 @@
       "types": [
         {
           "type": "parameter",
+          "named": true
+        },
+        {
+          "type": "parameter_modifiers",
           "named": true
         },
         {
@@ -1393,27 +1339,11 @@
         "required": false,
         "types": [
           {
-            "type": "assignment",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
           {
-            "type": "do_while_statement",
-            "named": true
-          },
-          {
             "type": "expression",
-            "named": true
-          },
-          {
-            "type": "for_statement",
-            "named": true
-          },
-          {
-            "type": "while_statement",
             "named": true
           }
         ]
@@ -1433,27 +1363,11 @@
         "required": false,
         "types": [
           {
-            "type": "assignment",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
           {
-            "type": "do_while_statement",
-            "named": true
-          },
-          {
             "type": "expression",
-            "named": true
-          },
-          {
-            "type": "for_statement",
-            "named": true
-          },
-          {
-            "type": "while_statement",
             "named": true
           }
         ]
@@ -1656,6 +1570,41 @@
     "fields": {}
   },
   {
+    "type": "modified_type",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "function_type",
+          "named": true
+        },
+        {
+          "type": "non_nullable_type",
+          "named": true
+        },
+        {
+          "type": "nullable_type",
+          "named": true
+        },
+        {
+          "type": "parenthesized_type",
+          "named": true
+        },
+        {
+          "type": "type_modifiers",
+          "named": true
+        },
+        {
+          "type": "user_type",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "modifiers",
     "named": true,
     "fields": {},
@@ -1779,11 +1728,7 @@
       "required": true,
       "types": [
         {
-          "type": "type",
-          "named": true
-        },
-        {
-          "type": "type_modifiers",
+          "type": "user_type",
           "named": true
         }
       ]
@@ -1794,19 +1739,19 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": true,
-      "required": false,
+      "multiple": false,
+      "required": true,
       "types": [
+        {
+          "type": "non_nullable_type",
+          "named": true
+        },
         {
           "type": "nullable_type",
           "named": true
         },
         {
           "type": "parenthesized_type",
-          "named": true
-        },
-        {
-          "type": "type_modifiers",
           "named": true
         },
         {
@@ -2602,10 +2547,6 @@
         {
           "type": "type_arguments",
           "named": true
-        },
-        {
-          "type": "type_modifiers",
-          "named": true
         }
       ]
     }
@@ -2624,6 +2565,10 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "spread_expression",
           "named": true
         }
       ]
@@ -2776,27 +2721,11 @@
         "required": false,
         "types": [
           {
-            "type": "assignment",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
           {
-            "type": "do_while_statement",
-            "named": true
-          },
-          {
             "type": "expression",
-            "named": true
-          },
-          {
-            "type": "for_statement",
-            "named": true
-          },
-          {
-            "type": "while_statement",
             "named": true
           }
         ]
@@ -2811,20 +2740,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "annotation",
-          "named": true
-        },
-        {
-          "type": "label",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -3106,10 +3021,6 @@
   },
   {
     "type": "do",
-    "named": false
-  },
-  {
-    "type": "dynamic",
     "named": false
   },
   {

@@ -108,6 +108,10 @@ clone home-assistant-android https://github.com/home-assistant/android f567a4848
 clone kotlin https://github.com/JetBrains/kotlin 42e5bf68d2216cdd50348dd8d66f9845b0e35bb3 \
   '/compiler/psi/psi-api/src/org/jetbrains/kotlin/psi/KtCommonFile.kt'
 
+# AGPL-3.0
+clone mirai https://github.com/mamoe/mirai 283f8840d4682cc30fbdd87c66fe76f6a71ff8db \
+  '/mirai-core/src/commonTest/kotlin/testFramework/DebugProbes.kt'
+
 # MIT
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \
