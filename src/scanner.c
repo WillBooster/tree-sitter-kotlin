@@ -246,8 +246,6 @@ static bool skip_whitespace_and_comments(TSLexer *lexer, bool across_lines) {
 // Bounds the recursion through string templates that nest strings, so that crafted input cannot overflow the stack.
 #define MAX_TEMPLATE_NESTING 16
 
-static bool scan_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting, bool skip_chars);
-
 static bool scan_string_rest(TSLexer *lexer, int32_t quote, unsigned dollars, unsigned nesting,
                              bool skip_chars, bool stop_at_separator);
 
@@ -292,11 +290,11 @@ static bool scan_to_closing_bracket(TSLexer *lexer, int32_t open, int32_t close,
 
 // Skips the rest of a string or character literal or a backticked name after its opening quote, including the
 // expressions of string templates. Returns false where `skip_to_closing_bracket` does.
-static bool scan_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting, bool skip_chars) {
-    return scan_string_rest(lexer, quote, 1, nesting, skip_chars, false);
+static bool skip_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting) {
+    return scan_string_rest(lexer, quote, 1, nesting, true, false);
 }
 
-// Like `scan_literal_rest`, for a string whose interpolations start with `dollars` dollars.
+// Like `skip_literal_rest`, for a string whose interpolations start with `dollars` dollars.
 // code-gauge-allow functionCognitiveComplexity -- one loop over a literal's quotes, escapes, and interpolations
 static bool scan_string_rest(TSLexer *lexer, int32_t quote, unsigned dollars, unsigned nesting,
                              bool skip_chars, bool stop_at_separator) {
@@ -336,10 +334,6 @@ static bool scan_string_rest(TSLexer *lexer, int32_t quote, unsigned dollars, un
 
 static bool skip_to_closing_bracket(TSLexer *lexer, int32_t open, int32_t close, unsigned nesting) {
     return scan_to_closing_bracket(lexer, open, close, nesting, true);
-}
-
-static bool skip_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting) {
-    return scan_literal_rest(lexer, quote, nesting, true);
 }
 
 static bool scan_accessor_parameters_rest(TSLexer *lexer);
@@ -399,7 +393,7 @@ static bool scan_accessor_parameters_rest(TSLexer *lexer) {
         int32_t c = lexer->lookahead;
         if (at_eof(lexer) || c == ';' || c == '{' || c == '}' || (depth == 1 && c == '=')) return false;
         if (c == '/') {
-            scan_whitespace_and_comments(lexer, true, true);
+            skip_whitespace_and_comments(lexer, true);
         } else if (is_identifier_start(c)) {
             if (!scan_accessor_parameter_word(lexer, depth == 1)) return false;
         } else {
@@ -1061,8 +1055,8 @@ static bool scan_full_destructuring_start(TSLexer *lexer);
 
 static bool scan_import_end(TSLexer *lexer);
 
-static bool scan_member_annotation(TSLexer *lexer, bool skip_chars);
-static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
+static bool scan_member_annotation(TSLexer *lexer);
+static bool scan_annotation(TSLexer *lexer, bool stop_at_separator);
 static int token_after_semicolon(TSLexer *lexer, bool can_separate_accessors);
 static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool can_be_infix);
 
@@ -1074,17 +1068,16 @@ static bool scan_bounded_annotated_condition_start(TSLexer *lexer);
 
 static bool scan_type_constraint_start(TSLexer *lexer);
 
-static bool scan_named_function(TSLexer *lexer, bool skip_chars);
+static bool scan_named_function(TSLexer *lexer);
 
 static uint32_t find_delegated_body(TSLexer *lexer);
 static uint32_t find_bounded_delegated_body(TSLexer *lexer);
 static bool ends_operand(int32_t c);
 static bool continues_on_next_line(TSLexer *lexer);
 
-static bool scan_parenthesized_receiver(TSLexer *lexer, bool skip_chars);
+static bool scan_parenthesized_receiver(TSLexer *lexer);
 
-static bool scan_function_type_arguments(TSLexer *lexer, bool skip_chars);
-static bool scan_type_arguments(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
+static bool scan_type_arguments(TSLexer *lexer, bool stop_at_separator);
 
 static const char EXPRESSION_START_KEYWORDS[][MAX_WORD_SIZE] = {
     "import", "break", "continue", "false", "fun",  "if",   "null", "object",
@@ -1239,7 +1232,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             char scanned_word[MAX_WORD_SIZE] = {0};
             for (;;) {
                 if (lexer->lookahead == '@') {
-                    if (!scan_member_annotation(lexer, true)) return false;
+                    if (!scan_member_annotation(lexer)) return false;
                 } else if (scan_words(lexer, MODIFIER_WORDS, scanned_word, NULL) ||
                            scan_words(lexer, OTHER_MODIFIER_WORDS, scanned_word, NULL)) {
                     memset(scanned_word, 0, MAX_WORD_SIZE);
@@ -1249,9 +1242,9 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 if (!skip_whitespace_and_comments(lexer, true)) return false;
             }
             bool declaration = scan_words(lexer, DECLARATION_KEYWORDS, scanned_word, NULL);
-            if (declaration && streq(scanned_word, "fun") && !scan_named_function(lexer, true)) return false;
+            if (declaration && streq(scanned_word, "fun") && !scan_named_function(lexer)) return false;
             if (declaration && streq(scanned_word, "object") &&
-                (!scan_whitespace_and_comments(lexer, true, true) ||
+                (!skip_whitespace_and_comments(lexer, true) ||
                  !(is_identifier_start(lexer->lookahead) || lexer->lookahead == '`'))) return false;
             if (declaration ||
                 (!valid_symbols[INFIX_POSITION] && !valid_symbols[COMPANION_NAME_POSITION] &&
@@ -1637,7 +1630,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     while (is_space(lexer->lookahead)) skip(lexer);
                     return !scan_constructor_parameter_start(lexer);
                 }
-                if (can_separate_accessors && scan_annotation(lexer, true, true) &&
+                if (can_separate_accessors && scan_annotation(lexer, true) &&
                     skip_whitespace_and_comments(lexer, true)) {
                     goto _switch;
                 }
@@ -1832,7 +1825,7 @@ static bool scan_constructor_parameter_start(TSLexer *lexer) {
 static bool scan_constructor_parameter_item(TSLexer *lexer, bool *modifier) {
     if (lexer->lookahead == '`') {
         skip(lexer);
-        return scan_literal_rest(lexer, '`', 0, true);
+        return skip_literal_rest(lexer, '`', 0);
     }
     if (!is_identifier_start(lexer->lookahead)) return false;
     char word[MAX_WORD_SIZE] = {0};
@@ -1865,7 +1858,7 @@ static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool c
     while (word[0] != '\0' || skip_whitespace_and_comments(lexer, true)) {
         if (word[0] == '\0' && lexer->lookahead == '@') {
             // Outside comments and literals, a semicolon ends an unfinished accessor annotation.
-            if (!scan_annotation(lexer, true, true)) return false;
+            if (!scan_annotation(lexer, true)) return false;
             continue;
         }
         if (word[0] == '\0') read_following_word(lexer, word);
@@ -2022,36 +2015,36 @@ static bool scan_import_end(TSLexer *lexer) {
     return !(is_identifier_start(lexer->lookahead) || lexer->lookahead == '`');
 }
 
-static bool scan_named_function(TSLexer *lexer, bool skip_chars) {
-    if (!scan_whitespace_and_comments(lexer, true, skip_chars)) return true;
+static bool scan_named_function(TSLexer *lexer) {
+    if (!skip_whitespace_and_comments(lexer, true)) return true;
     while (lexer->lookahead == '@') {
-        if (!scan_member_annotation(lexer, skip_chars) || !scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+        if (!scan_member_annotation(lexer) || !skip_whitespace_and_comments(lexer, true)) return false;
     }
     int32_t previous = 0;
     if (lexer->lookahead == '(') {
-        if (!scan_parenthesized_receiver(lexer, skip_chars)) return false;
+        if (!scan_parenthesized_receiver(lexer)) return false;
         previous = '.';
     }
     while (!lexer->eof(lexer)) {
-        if (!scan_whitespace_and_comments(lexer, true, skip_chars)) break;
+        if (!skip_whitespace_and_comments(lexer, true)) break;
         int32_t c = lexer->lookahead;
         if (c == '(' || c == '{' || c == '}' || c == ';') break;
         switch (c) {
             case '<':
-                if (!scan_function_type_arguments(lexer, skip_chars)) return false;
+                if (!scan_type_arguments(lexer, false)) return false;
                 previous = '>';
                 break;
             case '@':
-                if (!scan_member_annotation(lexer, skip_chars)) return false;
+                if (!scan_member_annotation(lexer)) return false;
                 break;
             case '`':
-                lexer->advance(lexer, skip_chars);
-                if (!scan_literal_rest(lexer, c, 0, skip_chars)) return false;
+                skip(lexer);
+                if (!skip_literal_rest(lexer, c, 0)) return false;
                 previous = c;
                 break;
             default:
                 previous = c;
-                lexer->advance(lexer, skip_chars);
+                skip(lexer);
         }
     }
     return previous != '.';
@@ -2080,7 +2073,7 @@ static bool scan_annotated_condition_start(TSLexer *lexer) {
 
 static bool scan_bounded_annotated_condition_start(TSLexer *lexer) {
     while (lexer->lookahead == '@') {
-        if (!scan_member_annotation(lexer, true) || !skip_whitespace_and_comments(lexer, true)) {
+        if (!scan_member_annotation(lexer) || !skip_whitespace_and_comments(lexer, true)) {
             return false;
         }
     }
@@ -2125,78 +2118,74 @@ static bool scan_type_constraint_start(TSLexer *lexer) {
     return lexer->lookahead != ':';
 }
 
-static bool scan_member_annotation(TSLexer *lexer, bool skip_chars) {
-    return scan_annotation(lexer, skip_chars, false);
+static bool scan_member_annotation(TSLexer *lexer) {
+    return scan_annotation(lexer, false);
 }
 
 // code-gauge-allow functionCognitiveComplexity -- keeps qualified annotation names and argument delimiters in one scan.
-static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator) {
-    lexer->advance(lexer, skip_chars);
+static bool scan_annotation(TSLexer *lexer, bool stop_at_separator) {
+    skip(lexer);
     for (;;) {
-        if (!scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+        if (!skip_whitespace_and_comments(lexer, true)) return false;
         if (lexer->lookahead == '[') {
-            lexer->advance(lexer, skip_chars);
-            return scan_bracket(lexer, '[', ']', 0, skip_chars, stop_at_separator);
+            skip(lexer);
+            return scan_bracket(lexer, '[', ']', 0, true, stop_at_separator);
         }
         if (lexer->lookahead == '`') {
-            lexer->advance(lexer, skip_chars);
-            if (!scan_string_rest(lexer, '`', 1, 0, skip_chars, stop_at_separator)) return false;
+            skip(lexer);
+            if (!scan_string_rest(lexer, '`', 1, 0, true, stop_at_separator)) return false;
         } else {
             if (!is_identifier_start(lexer->lookahead)) return false;
             do {
-                lexer->advance(lexer, skip_chars);
+                skip(lexer);
             } while (is_identifier_part(lexer->lookahead));
         }
-        if (!scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+        if (!skip_whitespace_and_comments(lexer, true)) return false;
         if (lexer->lookahead == '<') {
-            if (!scan_type_arguments(lexer, skip_chars, stop_at_separator) ||
-                !scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+            if (!scan_type_arguments(lexer, stop_at_separator) ||
+                !skip_whitespace_and_comments(lexer, true)) return false;
         }
         if (lexer->lookahead != '.' && lexer->lookahead != ':') break;
-        lexer->advance(lexer, skip_chars);
+        skip(lexer);
     }
     if (lexer->lookahead == '(') {
-        lexer->advance(lexer, skip_chars);
-        return scan_bracket(lexer, '(', ')', 0, skip_chars, stop_at_separator);
+        skip(lexer);
+        return scan_bracket(lexer, '(', ')', 0, true, stop_at_separator);
     }
     return true;
 }
 
-static bool scan_parenthesized_receiver(TSLexer *lexer, bool skip_chars) {
-    lexer->advance(lexer, skip_chars);
-    if (!scan_to_closing_bracket(lexer, '(', ')', 0, skip_chars) ||
-        !scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+static bool scan_parenthesized_receiver(TSLexer *lexer) {
+    skip(lexer);
+    if (!skip_to_closing_bracket(lexer, '(', ')', 0) ||
+        !skip_whitespace_and_comments(lexer, true)) return false;
     while (lexer->lookahead == '?') {
-        lexer->advance(lexer, skip_chars);
-        if (!scan_whitespace_and_comments(lexer, true, skip_chars)) return false;
+        skip(lexer);
+        if (!skip_whitespace_and_comments(lexer, true)) return false;
     }
     if (lexer->lookahead != '.') return false;
-    lexer->advance(lexer, skip_chars);
+    skip(lexer);
     return true;
-}
-
-static bool scan_function_type_arguments(TSLexer *lexer, bool skip_chars) {
-    return scan_type_arguments(lexer, skip_chars, false);
 }
 
 // code-gauge-allow functionCognitiveComplexity -- tracks nested type arguments and their token boundaries together.
-static bool scan_type_arguments(TSLexer *lexer, bool skip_chars, bool stop_at_separator) {
+static bool scan_type_arguments(TSLexer *lexer, bool stop_at_separator) {
     unsigned depth = 1;
-    lexer->advance(lexer, skip_chars);
+    skip(lexer);
     while (depth) {
-        if (!scan_whitespace_and_comments(lexer, true, skip_chars) || lexer->eof(lexer)) return false;
+        if (!skip_whitespace_and_comments(lexer, true) || lexer->eof(lexer)) return false;
         int32_t c = lexer->lookahead;
         if (stop_at_separator && (c == ';' || c == '}' || c == '=')) return false;
-        lexer->advance(lexer, skip_chars);
+        skip(lexer);
         if (c == '<') {
             depth++;
         } else if (c == '>') {
             depth--;
         } else if (c == '-' && lexer->lookahead == '>') {
-            lexer->advance(lexer, skip_chars);
+            skip(lexer);
         } else if (c == '(') {
-            if (!scan_bracket(lexer, '(', ')', 0, skip_chars, stop_at_separator)) return false;
-        } else if ((c == '"' || c == '\'' || c == '`') && !scan_string_rest(lexer, c, 1, 0, skip_chars, stop_at_separator)) {
+            if (!scan_bracket(lexer, '(', ')', 0, true, stop_at_separator)) return false;
+        } else if ((c == '"' || c == '\'' || c == '`') && !scan_string_rest(lexer, c, 1, 0, true, stop_at_separator)) {
             return false;
         }
     }
