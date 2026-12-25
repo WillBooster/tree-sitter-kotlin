@@ -46,7 +46,7 @@ test('recovers from repeated trailing-dot imports with comments in linear time',
 
 test('parses repeated unterminated block comments in linear time', { timeout: 60_000 }, () => {
   // A single parse can be shorter than the runner's thread CPU clock resolution.
-  expectLinearTime((count) => `fun f() {\n${'  if (a) b\n  else /* x\n'.repeat(count)}}\n`, 2000, 100);
+  expectLinearTime((count) => `fun f() {\n${'  if (a) b\n  else /* x\n'.repeat(count)}}\n`, 2000, 20);
 });
 
 // A `/*` in an annotation's string is no comment, so the lookahead for a constructor or an accessor after the

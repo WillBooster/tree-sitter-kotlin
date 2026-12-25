@@ -2949,3 +2949,54 @@ val b = 1__0.5__0
     (variable_declaration
       (identifier))
     (float_literal)))
+
+=========================================
+Comparisons with less-than and greater-or-equal signs in one argument list
+=========================================
+
+val a = f(i < n, j >= m)
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (value_arguments
+        (value_argument
+          (binary_expression
+            (identifier)
+            (identifier)))
+        (value_argument
+          (binary_expression
+            (identifier)
+            (identifier)))))))
+
+=========================================
+An operand on the line after an infix function named like an accessor
+=========================================
+
+val a = map get
+    key
+val b = map set
+    key
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (infix_expression
+      (identifier)
+      (identifier)
+      (identifier)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (infix_expression
+      (identifier)
+      (identifier)
+      (identifier))))

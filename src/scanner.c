@@ -339,18 +339,18 @@ static bool skip_to_closing_bracket(TSLexer *lexer, int32_t open, int32_t close,
 static bool scan_accessor_parameters_rest(TSLexer *lexer);
 static bool starts_accessor(TSLexer *lexer);
 
-// Scans the rest of an accessor after `get` or `set`: either nothing more on its line except another accessor, which
-// `can_be_infix` rules out since `x get set` is an infix call after an expression, or a parameter list (empty for
-// a getter, starting with the parameter's name or annotation for a setter) followed by a body or a type. The grammar
-// accepts accessors after any property, including a local one, which Kotlin does not, so this is what tells a call
-// such as `get("a") { … }` or an assignment such as `set = 1` on the next line from an accessor.
+// Scans the rest of an accessor after `get` or `set`: either nothing more on its line except another accessor, or a new
+// line, which `can_be_infix` rules out since `x get` continues after an expression with an operand (`x get set`), or a
+// parameter list (empty for a getter, starting with the parameter's name or annotation for a setter) followed by a body
+// or a type. The grammar accepts accessors after any property, including a local one, which Kotlin does not, so this is
+// what tells a call such as `get("a") { … }` or an assignment such as `set = 1` on the next line from an accessor.
 static bool scan_accessor_shape(TSLexer *lexer, bool setter, bool can_be_infix) {
     if (!skip_whitespace_and_comments(lexer, false)) {
         return false;
     }
     if (lexer->lookahead != '(') {
-        return at_eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->lookahead == ';' ||
-               lexer->lookahead == '}' || (!can_be_infix && starts_accessor(lexer));
+        return at_eof(lexer) || lexer->lookahead == ';' || lexer->lookahead == '}' ||
+               (!can_be_infix && (lexer->lookahead == '\n' || lexer->lookahead == '\r' || starts_accessor(lexer)));
     }
     skip(lexer);
     skip_whitespace_and_comments(lexer, true);
@@ -1794,6 +1794,7 @@ static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool c
         if (word[0] == '\0' && lexer->lookahead == '@') {
             // Outside comments and literals, a semicolon ends an unfinished accessor annotation.
             if (!scan_annotation(lexer, true)) return false;
+            can_be_infix = false;
             continue;
         }
         if (word[0] == '\0') read_following_word(lexer, word);
@@ -1802,6 +1803,7 @@ static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool c
         }
         if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return false;
         memset(word, 0, MAX_WORD_SIZE);
+        can_be_infix = false;
     }
     return false;
 }
@@ -1874,7 +1876,9 @@ static bool skip_delegation_token(TSLexer *lexer, DelegationScan *scan) {
         char word[MAX_WORD_SIZE] = {0};
         read_following_word(lexer, word);
         scan->braced = scan->braced || (scan->depth == 0 && (streq(word, "object") || streq(word, "fun") || streq(word, "when")));
-        scan->previous = 'a';
+        // A name right after an operand's name is an infix function, whose operand may be on the next line.
+        bool is_operator = streq(word, "as") || streq(word, "else") || scan->previous == 'a';
+        scan->previous = is_operator ? '=' : 'a';
         return true;
     }
     // Two or more dollars right before a string's quote prefix a multi-dollar string.
@@ -2212,7 +2216,8 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
                 return false;
         }
     }
-    return true;
+    // `>=` is one token, so `f(a < b, c >= d)` has two comparisons.
+    return lexer->lookahead != '=';
 }
 
 // Scans a name, which may be the `context` before context parameters, or a modifier.

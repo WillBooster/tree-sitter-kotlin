@@ -2207,3 +2207,49 @@ class Settings(project: Project) : Base<State>
         (variable_declaration
           (identifier))
         (number_literal)))))
+
+=========================================
+A delegation expression that continues after an infix function or a cast at a line end
+=========================================
+
+class A : B by c or
+  d { val e = 1 }
+
+class F : G by h as
+  I { val j = 1 }
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (infix_expression
+            (identifier)
+            (identifier)
+            (identifier)))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal))))
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (as_expression
+            (identifier)
+            (user_type
+              (identifier))))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal)))))
