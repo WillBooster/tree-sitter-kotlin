@@ -2201,7 +2201,7 @@ static bool scan_type_arguments(TSLexer *lexer, bool stop_at_separator) {
     return true;
 }
 
-static bool scan_type_word(TSLexer *lexer, bool *modifier);
+static bool scan_type_word(TSLexer *lexer, bool *modifier, bool *context);
 static bool scan_type_annotation(TSLexer *lexer);
 
 // Types nested deeper are not recognized, so that of many `<` that open no type arguments (`a < b, a < b, …`), only this
@@ -2215,21 +2215,21 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
     advance(lexer);
     lexer->mark_end(lexer);
     lexer->result_symbol = TYPE_ARGUMENTS_START;
-    // Bit i tells whether the (i + 1)th open bracket is a `<`.
-    uint32_t angles = 1;
+    // Bit i tells whether the (i + 1)th open bracket is a `<`, or the `(` of context parameters.
+    uint32_t angles = 1, contexts = 0;
     unsigned depth = 1;
     // Whether a type or a type parameter's name, a type's modifier, a parameter list, or a type that has no members
     // precedes the position.
-    bool type = false, modifier = false, parameters = false, memberless = false;
+    bool type = false, modifier = false, context = false, parameters = false, memberless = false;
     while (depth > 0) {
         if (!scan_whitespace_and_comments(lexer, true, false)) return false;
         int32_t c = lexer->lookahead;
         bool after_type = type && !modifier;
-        bool after_parameters = parameters, after_memberless = memberless;
+        bool after_context = context, after_parameters = parameters, after_memberless = memberless;
         bool in_angles = (angles >> (depth - 1)) & 1;
-        modifier = parameters = memberless = false;
+        modifier = context = parameters = memberless = false;
         if (is_identifier_start(c)) {
-            if (after_type || !scan_type_word(lexer, &modifier)) return false;
+            if (after_type || !scan_type_word(lexer, &modifier, &context)) return false;
             type = true;
             continue;
         }
@@ -2246,8 +2246,9 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
                 break;
             case '(':
             case '<':
-                if ((c == '<') != after_type || depth == MAX_TYPE_NESTING) return false;
+                if ((c == '<') != (after_type && !(after_context && c == '(')) || depth == MAX_TYPE_NESTING) return false;
                 angles = c == '<' ? angles | 1u << depth : angles & ~(1u << depth);
+                contexts = after_context && c == '(' ? contexts | 1u << depth : contexts & ~(1u << depth);
                 depth++;
                 type = false;
                 break;
@@ -2256,7 +2257,9 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
                 if (in_angles != (c == '>')) return false;
                 depth--;
                 type = true;
-                parameters = memberless = c == ')';
+                // Context parameters precede a type like a modifier.
+                modifier = (contexts >> depth) & 1;
+                parameters = memberless = c == ')' && !modifier;
                 break;
             case '?':
                 if (!after_type || lexer->lookahead == ':') return false;
@@ -2286,16 +2289,13 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
     return true;
 }
 
-// Scans a name or a modifier, which context parameters are too.
-static bool scan_type_word(TSLexer *lexer, bool *modifier) {
+// Scans a name, which may be the `context` before context parameters, or a modifier.
+static bool scan_type_word(TSLexer *lexer, bool *modifier, bool *context) {
     char word[MAX_WORD_SIZE] = {0};
     read_following_word(lexer, word);
     *modifier = streq(word, "in") || streq(word, "out") || streq(word, "suspend");
-    if (!*modifier && (streq(word, "this") || is_template_keyword(word))) return false;
-    if (!streq(word, "context") || !scan_whitespace_and_comments(lexer, true, false) || lexer->lookahead != '(') return true;
-    *modifier = true;
-    advance(lexer);
-    return scan_bracket(lexer, '(', ')', 0, false, true);
+    *context = streq(word, "context");
+    return *modifier || !(streq(word, "this") || is_template_keyword(word));
 }
 
 // Unlike elsewhere, a `(` after whitespace starts the annotated type (`@Composable () -> Unit`), not arguments.
