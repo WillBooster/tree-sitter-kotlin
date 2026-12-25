@@ -46,7 +46,7 @@ enum TokenType {
     RETURN_VALUE_POSITION,
     UNTERMINATED_BLOCK_COMMENT,
     ACCESSOR_SEPARATOR,
-    ACCESSOR_PARAMETERS_POSITION,
+    NEXT_LINE_PARENTHESIS,
     BACKING_FIELD_POSITION,
     NULLABLE_MARKER,
 };
@@ -1043,7 +1043,7 @@ static bool scan_multi_dollar_escape(TSLexer *lexer, bool multiline, bool *has_c
     return true;
 }
 
-static bool scan_constructor_parameter_start(TSLexer *lexer);
+static bool scan_annotated_constructor(TSLexer *lexer);
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool predicting);
 
@@ -1086,14 +1086,6 @@ static const char EXPRESSION_START_KEYWORDS[][MAX_WORD_SIZE] = {
 
 static const char CONTINUATION_KEYWORDS[][MAX_WORD_SIZE] = {
     "else", "in", "instanceof", "get", "set", "constructor", "by", "as", "where", "catch", "finally", "",
-};
-
-static const char VISIBILITY_WORDS[][MAX_WORD_SIZE] = {
-    "public", "private", "protected", "internal", "",
-};
-
-static const char CONSTRUCTOR_WORDS[][MAX_WORD_SIZE] = {
-    "constructor", "",
 };
 
 static bool scan_question(TSLexer *lexer, const bool *valid_symbols);
@@ -1459,8 +1451,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             case '.':
                 skip(lexer);
                 return is_digit(lexer->lookahead);
-            case ',':
             case ':':
+                skip(lexer);
+                return lexer->lookahead == ':';
+            case ',':
             case '*':
             case '%':
             case '>':
@@ -1526,14 +1520,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     if (!error_recovery && valid_symbols[PRIMARY_CONSTRUCTOR_POSITION]) {
                         return !skip_whitespace_and_comments(lexer, true) || lexer->lookahead != '(';
                     }
-                    // Outside a member or entry, only an access or assignment starts a new statement.
-                    while (is_space(lexer->lookahead)) {
-                        skip(lexer);
-                    }
-                    if (error_recovery || in_members(scanner) || in_entries(scanner) || scanner->depth > MAX_FRAMES ||
-                        lexer->lookahead == '.' || lexer->lookahead == '=') {
-                        return true;
-                    }
+                    return true;
                 }
                 // An `else` on the next line continues an `if` where one can take it, and otherwise starts a `when`
                 // entry, which the grammar then accepts without a separator; only `else ->`, which no `if` takes, needs
@@ -1566,69 +1553,12 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 advance(lexer);
                 lexer->mark_end(lexer);
                 return true;
-            // A parameter list can start on the next line of a primary constructor or property accessor.
             case '(':
                 return error_recovery ||
-                       !(valid_symbols[PRIMARY_CONSTRUCTOR_POSITION] || valid_symbols[ACCESSOR_PARAMETERS_POSITION]);
+                       !(valid_symbols[PRIMARY_CONSTRUCTOR_POSITION] || valid_symbols[NEXT_LINE_PARENTHESIS]);
             case '@':
-                // After a property, where an accessor may follow, a constructor on the next line is another member.
-                if (valid_symbols[CONSTRUCTOR] && !valid_symbols[ACCESSOR_SEPARATOR]) {
-                    // Full literal/comment scans cross the inherited prefix's whitespace boundary and alter separator recovery.
-                    // Track uncertainty only within that prefix; the grammar owns the rest of each annotation.
-                    unsigned parentheses = 0, comments = 0, quote_run = 0;
-                    int32_t quote = 0, previous = 0;
-                    bool escaped = false, ambiguous = false, line_comment = false;
-                    while (!at_eof(lexer) && !is_space(lexer->lookahead)) {
-                        int32_t c = lexer->lookahead;
-                        if (line_comment) {
-                            skip(lexer);
-                            continue;
-                        }
-                        bool interpolation = quote == '"' && c == '$' && !escaped;
-                        quote_run = c == '"' ? quote_run + 1 : 0;
-                        ambiguous = ambiguous || (!comments && quote_run >= 3);
-                        if (comments) {
-                            if (previous == '/' && c == '*') {
-                                comments++;
-                                c = 0;
-                            } else if (previous == '*' && c == '/') {
-                                comments--;
-                                c = 0;
-                            }
-                        } else if (quote) {
-                            if (escaped) escaped = false;
-                            else if (c == '\\' && quote != '`') escaped = true;
-                            else if (c == quote) quote = 0;
-                        } else if (previous == '/' && c == '*') {
-                            comments++;
-                            c = 0;
-                        } else if (previous == '/' && c == '/') {
-                            line_comment = true;
-                            c = 0;
-                        } else if (c == '"' || c == '\'' || c == '`') quote = c;
-                        else if (c == '(') parentheses++;
-                        else if (c == ')' && parentheses) parentheses--;
-                        previous = c;
-                        skip(lexer);
-                        if (interpolation && (lexer->lookahead == '{' || is_identifier_start(lexer->lookahead))) ambiguous = true;
-                    }
-                    // Past a prefix that ends inside a literal, a comment, or parentheses, a `/*` may lie inside a
-                    // string, and skipping it as a comment could read to the end of the input at every annotation.
-                    bool settled = !(parentheses || comments || quote || ambiguous || line_comment);
-                    if (!settled) {
-                        while (is_space(lexer->lookahead)) skip(lexer);
-                    } else if (!skip_whitespace_and_comments(lexer, true)) {
-                        return true;
-                    }
-                    char scanned_word[MAX_WORD_SIZE] = {0};
-                    bool visibility = scan_words(lexer, VISIBILITY_WORDS, scanned_word, NULL);
-                    if (!visibility) return !streq(scanned_word, "constructor");
-                    if (!settled) return true;
-                    memset(scanned_word, 0, MAX_WORD_SIZE);
-                    if (!skip_whitespace_and_comments(lexer, true)) return true;
-                    if (!scan_words(lexer, CONSTRUCTOR_WORDS, scanned_word, NULL)) return true;
-                    while (is_space(lexer->lookahead)) skip(lexer);
-                    return !scan_constructor_parameter_start(lexer);
+                if (!error_recovery && valid_symbols[PRIMARY_CONSTRUCTOR_POSITION]) {
+                    return !scan_annotated_constructor(lexer);
                 }
                 if (can_separate_accessors && scan_annotation(lexer, true) &&
                     skip_whitespace_and_comments(lexer, true)) {
@@ -1804,37 +1734,16 @@ static bool scan_full_destructuring_start(TSLexer *lexer) {
     return !is_identifier_part(lexer->lookahead);
 }
 
-static bool scan_constructor_parameter_item(TSLexer *lexer, bool *modifier);
-
-static bool scan_constructor_parameter_start(TSLexer *lexer) {
-    if (lexer->lookahead != '(') return false;
-    skip(lexer);
-    if (!skip_whitespace_and_comments(lexer, true)) return false;
-    if (lexer->lookahead == ')') return true;
-    for (;;) {
-        bool modifier = false;
-        if (!scan_constructor_parameter_item(lexer, &modifier) || !skip_whitespace_and_comments(lexer, true)) return false;
-        if (lexer->lookahead == ':') {
-            skip(lexer);
-            return lexer->lookahead != ':';
-        }
-        if (!modifier) return false;
-    }
-}
-
-static bool scan_constructor_parameter_item(TSLexer *lexer, bool *modifier) {
-    if (lexer->lookahead == '`') {
-        skip(lexer);
-        return skip_literal_rest(lexer, '`', 0);
-    }
-    if (!is_identifier_start(lexer->lookahead)) return false;
+// Scans the annotations and modifiers of a primary constructor, starting with an annotation, and its `constructor`,
+// which after a class name Kotlin takes for nothing else.
+static bool scan_annotated_constructor(TSLexer *lexer) {
     char word[MAX_WORD_SIZE] = {0};
-    *modifier = scan_words(lexer, MODIFIER_WORDS, word, NULL) || streq(word, "val") || streq(word, "var");
-    while (is_identifier_part(lexer->lookahead)) {
-        *modifier = false;
-        skip(lexer);
+    for (;;) {
+        skip_modifier_words(lexer, word, true);
+        if (word[0] != '\0' || lexer->lookahead != '@') break;
+        if (!scan_annotation(lexer, true) || !skip_whitespace_and_comments(lexer, true)) return false;
     }
-    return true;
+    return streq(word, "constructor");
 }
 
 static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);

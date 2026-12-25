@@ -37,6 +37,9 @@ module.exports = grammar({
     [$.variable_declaration, $.annotated_expression],
     [$.variable_declaration, $.modifiers, $.annotated_expression],
     [$._positional_destructuring_entry, $.primary_expression],
+    [$._named_destructuring_entry, $.primary_expression],
+    [$._named_destructuring_entry, $._simple_user_type],
+    [$._named_destructuring_entry, $._simple_user_type, $.primary_expression],
     [$._mutable_positional_entry, $._immutable_positional_entry],
     [$._mutable_named_entry, $._immutable_named_entry],
     [$._named_destructuring_entry, $.type_modifiers, $.annotated_expression],
@@ -51,6 +54,8 @@ module.exports = grammar({
 
     [$.user_type],
     [$._simple_user_type, $.primary_expression],
+    [$.parameter, $._simple_user_type],
+    [$.parameter_modifiers],
     [$.type, $._receiver_type],
 
     [$.modifiers, $.annotated_expression],
@@ -69,6 +74,8 @@ module.exports = grammar({
     [$.inheritance_modifier, $._reserved_identifier],
     [$.visibility_modifier, $._reserved_identifier],
     [$.member_modifier, $._reserved_identifier],
+    [$.parameter_modifier, $._reserved_identifier],
+    [$.variance_modifier, $._reserved_identifier],
 
     [$.context_parameters, $._reserved_identifier],
     [$._modifier_context_parameters, $._reserved_identifier],
@@ -134,7 +141,8 @@ module.exports = grammar({
     sym('_unterminated_block_comment'),
     // a semicolon or nothing before an accessor of a property, which only the scanner tells from a call or an infix function
     sym('_accessor_separator'),
-    sym('_accessor_parameters_position'),
+    // never scanned: it tells the scanner that a `(` on the next line does not start a statement
+    sym('_next_line_parenthesis'),
     // never scanned: it tells the scanner that a backing field may follow (see `property_declaration`)
     sym('_backing_field_position'),
     '?',
@@ -211,7 +219,7 @@ module.exports = grammar({
         'file',
         ':',
         choice(seq('[', repeat1($._unescaped_annotation), ']'), $._unescaped_annotation),
-        sym('_semi')
+        optional(sym('_semi'))
       ),
 
     package_header: ($) => seq('package', $.qualified_identifier, optional(';')),
@@ -300,6 +308,8 @@ module.exports = grammar({
         optional($.class_body)
       ),
 
+    companion_block: ($) => seq('companion', $.class_body),
+
     anonymous_initializer: ($) => seq('init', optional(sym('_unseparated_member_start')), $.block),
 
     secondary_constructor: ($) =>
@@ -374,12 +384,27 @@ module.exports = grammar({
         ')'
       ),
 
-    parameter: ($) => seq($._identifier, ':', $.type),
+    // Only the parameters of an anonymous function may omit their type, but the compiler rejects the others anyway.
+    parameter: ($) => seq($._identifier, optional(seq(':', $.type))),
+
+    _typed_parameter: ($) => seq($._identifier, ':', $.type),
 
     delegation_specifiers: ($) => commaSep1($.delegation_specifier),
 
     delegation_specifier: ($) =>
-      prec.right(seq(repeat($.annotation), choice($.constructor_invocation, $.explicit_delegation, $.type))),
+      prec.right(
+        seq(
+          repeat($.annotation),
+          choice(
+            $.constructor_invocation,
+            $.explicit_delegation,
+            $.type,
+            // never parsed: it only marks this position for the scanner, with fewer parse states than an optional marker in
+            // `constructor_invocation`, which annotations share
+            seq($.user_type, sym('_next_line_parenthesis'))
+          )
+        )
+      ),
 
     variable_declaration: ($) => prec(1, seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)))),
 
@@ -394,7 +419,7 @@ module.exports = grammar({
     _positional_destructuring_entry: ($) => seq(repeat($.annotation), $._identifier, optional(seq(':', $.type))),
 
     _named_destructuring_entry: ($) =>
-      prec(1, seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier)))),
+      seq(repeat($.annotation), $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier))),
 
     destructuring_declaration: ($) =>
       seq(
@@ -438,12 +463,11 @@ module.exports = grammar({
 
     setter: ($) => prec.right(seq(optional($.modifiers), 'set', optional(seq($._setter_parameters, $.function_body)))),
 
-    _getter_parameters: ($) =>
-      seq(optional(sym('_accessor_parameters_position')), '(', ')', optional(seq(':', $.type))),
+    _getter_parameters: ($) => seq(optional(sym('_next_line_parenthesis')), '(', ')', optional(seq(':', $.type))),
 
     _setter_parameters: ($) =>
       seq(
-        optional(sym('_accessor_parameters_position')),
+        optional(sym('_next_line_parenthesis')),
         '(',
         optional($.parameter_modifiers),
         $.identifier,
@@ -499,7 +523,7 @@ module.exports = grammar({
     _class_member_with_separator: ($) => seq($.class_member_declaration, sym('_semi')),
 
     class_member_declaration: ($) =>
-      choice($.declaration, $.companion_object, $.anonymous_initializer, $.secondary_constructor),
+      choice($.declaration, $.companion_object, $.companion_block, $.anonymous_initializer, $.secondary_constructor),
 
     _annotations: ($) => repeat1($.annotation),
 
@@ -629,7 +653,7 @@ module.exports = grammar({
     // Context parameters (`context(scope: Scope)`, Kotlin 2.2) and the older context receivers (`context(Scope)`).
     context_parameters: ($) => seq('context', $._type_list),
 
-    _context_entry: ($) => choice(seq(optional($.parameter_modifiers), $.parameter), $.type),
+    _context_entry: ($) => choice(seq(optional($.parameter_modifiers), alias($._typed_parameter, $.parameter)), $.type),
 
     // Directly in a statement list, Kotlin reads `context(…)` with only types as a call, e.g. before a local declaration
     // on the next line, so the scanner ends such a list among modifiers only elsewhere. A list with a named parameter
@@ -642,7 +666,7 @@ module.exports = grammar({
           seq(commaSep1($.type), optional(','), ')', sym('_context_end')),
           seq(
             repeat(seq($.type, ',')),
-            seq(optional($.parameter_modifiers), $.parameter),
+            seq(optional($.parameter_modifiers), alias($._typed_parameter, $.parameter)),
             repeat(seq(',', $._context_entry)),
             optional(','),
             ')'
@@ -940,7 +964,7 @@ module.exports = grammar({
       prec(
         PREC.CALL,
         choice(
-          seq($.expression, choice('.', alias(sym('_q_dot'), '?.')), $.identifier),
+          seq($.expression, choice('.', alias(sym('_q_dot'), '?.')), choice($.identifier, $.parenthesized_expression)),
           seq($.expression, '::', choice($.identifier, 'class'))
         )
       ),
@@ -1078,6 +1102,7 @@ module.exports = grammar({
           'annotation',
           'const',
           'constructor',
+          'crossinline',
           'data',
           'enum',
           'expect',
@@ -1089,8 +1114,10 @@ module.exports = grammar({
           'inner',
           'internal',
           'lateinit',
+          'noinline',
           'open',
           'operator',
+          'out',
           'override',
           'private',
           'protected',
@@ -1100,6 +1127,7 @@ module.exports = grammar({
           'suspend',
           'tailrec',
           'value',
+          'vararg',
           'context'
         ),
         $.identifier
