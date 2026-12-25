@@ -8536,10 +8536,6 @@
     },
     {
       "type": "STRING",
-      "value": "constructor"
-    },
-    {
-      "type": "STRING",
       "value": "$"
     },
     {

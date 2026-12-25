@@ -104,8 +104,6 @@ module.exports = grammar({
     sym('_multi_dollar_string_content'),
     sym('_multi_dollar_interpolation_start'),
     sym('_multi_dollar_string_end'),
-    // used to check if a preceding annotation should not have an automatic _semi inserted
-    'constructor',
     // used to check if we can parse a comment
     '$',
     // used to check if a modifier alone on its line belongs to a declaration on the next line
