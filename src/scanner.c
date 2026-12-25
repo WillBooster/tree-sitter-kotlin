@@ -343,18 +343,20 @@ static bool skip_literal_rest(TSLexer *lexer, int32_t quote, unsigned nesting) {
 }
 
 static bool scan_accessor_parameters_rest(TSLexer *lexer);
+static bool starts_accessor(TSLexer *lexer);
 
-// Scans the rest of an accessor after `get` or `set`: either nothing more on its line, or a parameter list (empty for
+// Scans the rest of an accessor after `get` or `set`: either nothing more on its line except another accessor, which
+// `can_be_infix` rules out since `x get set` is an infix call after an expression, or a parameter list (empty for
 // a getter, starting with the parameter's name or annotation for a setter) followed by a body or a type. The grammar
 // accepts accessors after any property, including a local one, which Kotlin does not, so this is what tells a call
 // such as `get("a") { … }` or an assignment such as `set = 1` on the next line from an accessor.
-static bool scan_accessor_shape(TSLexer *lexer, bool setter) {
+static bool scan_accessor_shape(TSLexer *lexer, bool setter, bool can_be_infix) {
     if (!skip_whitespace_and_comments(lexer, false)) {
         return false;
     }
     if (lexer->lookahead != '(') {
         return at_eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->lookahead == ';' ||
-               lexer->lookahead == '}';
+               lexer->lookahead == '}' || (!can_be_infix && starts_accessor(lexer));
     }
     skip(lexer);
     skip_whitespace_and_comments(lexer, true);
@@ -371,6 +373,16 @@ static bool scan_accessor_shape(TSLexer *lexer, bool setter) {
 
 static bool is_template_keyword(const char *word);
 static void read_following_word(TSLexer *lexer, char word[MAX_WORD_SIZE]);
+
+// Tells whether the next word or annotation can start an accessor.
+static bool starts_accessor(TSLexer *lexer) {
+    if (lexer->lookahead == '@') return true;
+    char word[MAX_WORD_SIZE] = {0};
+    read_following_word(lexer, word);
+    return streq(word, "get") || streq(word, "set") || find_word(word, MODIFIER_WORDS, NULL) ||
+           find_word(word, OTHER_MODIFIER_WORDS, NULL);
+}
+
 static bool scan_accessor_parameter_word(TSLexer *lexer, bool outermost);
 
 // Scans an accessor's parameter list after its `(` to its `)`, past nested parentheses, literals, and comments. The list
@@ -1052,7 +1064,7 @@ static bool scan_import_end(TSLexer *lexer);
 static bool scan_member_annotation(TSLexer *lexer, bool skip_chars);
 static bool scan_annotation(TSLexer *lexer, bool skip_chars, bool stop_at_separator);
 static int token_after_semicolon(TSLexer *lexer, bool can_separate_accessors);
-static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE]);
+static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool can_be_infix);
 
 static bool scan_else_arrow(TSLexer *lexer);
 
@@ -1300,7 +1312,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         if (!saw_newline) {
             if (can_separate_accessors && (lexer->lookahead == '@' || is_alpha(lexer->lookahead))) {
                 lexer->result_symbol = ACCESSOR_SEPARATOR;
-                return scan_accessor_start(lexer, (char[MAX_WORD_SIZE]){0});
+                return scan_accessor_start(lexer, (char[MAX_WORD_SIZE]){0}, valid_symbols[INFIX_POSITION]);
             }
             switch (lexer->lookahead) {
                 case '!': {
@@ -1539,7 +1551,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 // During error recovery, scanning a parameter list to its end on every attempt would make recovery
                 // quadratic in the input length.
                 else if (index == 3 || index == 4) {
-                    if (can_separate_accessors && scan_accessor_shape(lexer, index == 4)) {
+                    if (can_separate_accessors && scan_accessor_shape(lexer, index == 4, false)) {
                         lexer->result_symbol = ACCESSOR_SEPARATOR;
                     }
                     return true;
@@ -1843,13 +1855,13 @@ static int token_after_semicolon(TSLexer *lexer, bool can_separate_accessors) {
         // it; otherwise it separates a `when` entry from the `else` entry that follows.
         if (streq(word, "else")) return scan_else_arrow(lexer) ? -1 : LITERAL_SEMICOLON;
     }
-    return can_separate_accessors && scan_accessor_start(lexer, word) ? ACCESSOR_SEPARATOR : -1;
+    return can_separate_accessors && scan_accessor_start(lexer, word, false) ? ACCESSOR_SEPARATOR : -1;
 }
 
 // Scans an accessor's annotations and modifiers and its `get` or `set`, and tells whether the rest is an accessor's too.
 // `word` is the first word, already read, or empty.
 // code-gauge-allow functionCognitiveComplexity -- one loop over an accessor's annotations and modifiers
-static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE]) {
+static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE], bool can_be_infix) {
     while (word[0] != '\0' || skip_whitespace_and_comments(lexer, true)) {
         if (word[0] == '\0' && lexer->lookahead == '@') {
             // Outside comments and literals, a semicolon ends an unfinished accessor annotation.
@@ -1857,7 +1869,9 @@ static bool scan_accessor_start(TSLexer *lexer, char word[MAX_WORD_SIZE]) {
             continue;
         }
         if (word[0] == '\0') read_following_word(lexer, word);
-        if (streq(word, "get") || streq(word, "set")) return scan_accessor_shape(lexer, streq(word, "set"));
+        if (streq(word, "get") || streq(word, "set")) {
+            return scan_accessor_shape(lexer, streq(word, "set"), can_be_infix);
+        }
         if (!find_word(word, MODIFIER_WORDS, NULL) && !find_word(word, OTHER_MODIFIER_WORDS, NULL)) return false;
         memset(word, 0, MAX_WORD_SIZE);
     }

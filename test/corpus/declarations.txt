@@ -1960,3 +1960,89 @@ val g = fun @A Foo.(y: Int) = y
             (identifier))))
       (function_body
         (identifier)))))
+
+==============================
+Accessors on the line of their property
+==============================
+
+class C {
+  var a: Int get set
+  var b: Int get private set
+  var c: Int get set(v) { c = v }
+  var d: Int set @A get
+  var e = 1
+    get internal set
+  val f = x get set
+  var g: Int = 1; private set
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter
+          (modifiers
+            (visibility_modifier))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter
+          (identifier)
+          (function_body
+            (block
+              (assignment
+                (identifier)
+                (identifier))))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (setter)
+        (getter
+          (modifiers
+            (annotation
+              (user_type
+                (identifier))))))
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal)
+        (getter)
+        (setter
+          (modifiers
+            (visibility_modifier))))
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (infix_expression
+          (identifier)
+          (identifier)
+          (identifier)))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (number_literal)
+        (setter
+          (modifiers
+            (visibility_modifier)))))))
