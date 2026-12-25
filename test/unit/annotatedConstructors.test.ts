@@ -307,14 +307,16 @@ test('retains annotated assignments after a local class with conflicting visibil
       tree.rootNode
         .descendantsOfType('assignment')
         .map((node) => [
+          [node.parent!.type, ...range(node.parent!)],
           range(node),
           [node.childForFieldName('left')!.type, ...range(node.childForFieldName('left')!)],
           [node.childForFieldName('right')!.type, ...range(node.childForFieldName('right')!)],
         ])
     ).toEqual([
       [
-        ['@A\n public private constructor() = 1', 19, 55],
-        ['annotated_expression', '@A\n public private constructor()', 19, 51],
+        ['annotated_expression', '@A\n public private constructor() = 1', 19, 55],
+        ['public private constructor() = 1', 23, 55],
+        ['infix_expression', 'public private constructor()', 23, 51],
         ['number_literal', '1', 54, 55],
       ],
     ]);
@@ -336,14 +338,9 @@ test('retains annotated infix expressions and assignments after a local class', 
           try {
             expect(tree.rootNode.hasError, source).toBe(false);
             expect(tree.rootNode.descendantsOfType('primary_constructor'), source).toEqual([]);
-            const annotated = tree.rootNode
-              .descendantsOfType('annotated_expression')
-              .find((node) => node.namedChildren.some((child) => child.type === 'infix_expression'))!;
-            expect([annotated.text, annotated.startIndex, annotated.endIndex], source).toEqual([
-              expression,
-              source.indexOf('@A'),
-              source.indexOf('@A') + expression.length,
-            ]);
+            const annotated = tree.rootNode.descendantsOfType('annotated_expression')[0]!;
+            expect(annotated.text, source).toBe(expression + suffix);
+            expect(annotated.descendantsOfType('infix_expression'), source).toHaveLength(1);
           } finally {
             tree.delete();
           }

@@ -55,26 +55,27 @@ fun Foo() {
     (function_value_parameters)
     (function_body
       (block
-        (for_statement
+        (labeled_expression
           (label)
-          (variable_declaration
-            (identifier))
-          (range_expression
-            (number_literal)
-            (number_literal))
-          (block
-            (call_expression
-              (identifier)
-              (value_arguments
-                (value_argument
-                  (identifier))))
-            (if_expression
-              (binary_expression
+          (for_statement
+            (variable_declaration
+              (identifier))
+            (range_expression
+              (number_literal)
+              (number_literal))
+            (block
+              (call_expression
                 (identifier)
-                (number_literal))
-              (block
-                (break_expression
-                  (identifier))))))
+                (value_arguments
+                  (value_argument
+                    (identifier))))
+              (if_expression
+                (binary_expression
+                  (identifier)
+                  (number_literal))
+                (block
+                  (break_expression
+                    (identifier)))))))
         (while_statement
           (identifier)
           (block
@@ -793,12 +794,13 @@ fun j(block: context(C) () -> Unit, k: suspend context(C) () -> Unit, l: @A cont
           (identifier)
           (user_type
             (identifier)))
-        (user_type
+        (modified_type
           (type_modifiers
             (annotation
               (user_type
                 (identifier))))
-          (identifier))))
+          (user_type
+            (identifier)))))
     (identifier)
     (function_value_parameters)
     (function_body
@@ -845,27 +847,29 @@ fun j(block: context(C) () -> Unit, k: suspend context(C) () -> Unit, l: @A cont
             (identifier))))
       (parameter
         (identifier)
-        (function_type
+        (modified_type
           (type_modifiers)
-          (context_parameters
+          (function_type
+            (context_parameters
+              (user_type
+                (identifier)))
+            (function_type_parameters)
             (user_type
-              (identifier)))
-          (function_type_parameters)
-          (user_type
-            (identifier))))
+              (identifier)))))
       (parameter
         (identifier)
-        (function_type
+        (modified_type
           (type_modifiers
             (annotation
               (user_type
                 (identifier))))
-          (context_parameters
+          (function_type
+            (context_parameters
+              (user_type
+                (identifier)))
+            (function_type_parameters)
             (user_type
-              (identifier)))
-          (function_type_parameters)
-          (user_type
-            (identifier)))))
+              (identifier))))))
     (function_body
       (block
         (function_declaration
@@ -1457,21 +1461,31 @@ fun dynamic(dynamic: Int): Int {
 (source_file
   (property_declaration
     (variable_declaration
-      (identifier))
+      (identifier)
+      (user_type
+        (identifier)))
     (identifier))
   (function_declaration
+    (user_type
+      (identifier))
     (identifier)
     (function_value_parameters)
+    (user_type
+      (identifier))
     (function_body
       (this_expression)))
   (function_declaration
     (identifier)
     (function_value_parameters
       (parameter
-        (identifier)))
+        (identifier)
+        (user_type
+          (identifier))))
     (function_body
       (as_expression
-        (identifier))))
+        (identifier)
+        (user_type
+          (identifier)))))
   (function_declaration
     (identifier)
     (function_value_parameters
@@ -1513,18 +1527,14 @@ val j: () -> () -> @A dynamic? = x
       (identifier)
       (function_type
         (function_type_parameters)
-        (nullable_type
+        (modified_type
           (type_modifiers
             (annotation
               (user_type
-                (identifier)))))))
-    (identifier))
-  (property_declaration
-    (variable_declaration
-      (identifier)
-      (function_type
-        (function_type_parameters)
-        (nullable_type)))
+                (identifier))))
+          (nullable_type
+            (user_type
+              (identifier))))))
     (identifier))
   (property_declaration
     (variable_declaration
@@ -1533,11 +1543,21 @@ val j: () -> () -> @A dynamic? = x
         (function_type_parameters)
         (nullable_type
           (user_type
-            (type_modifiers
-              (annotation
-                (user_type
-                  (identifier))))
             (identifier)))))
+    (identifier))
+  (property_declaration
+    (variable_declaration
+      (identifier)
+      (function_type
+        (function_type_parameters)
+        (modified_type
+          (type_modifiers
+            (annotation
+              (user_type
+                (identifier))))
+          (nullable_type
+            (user_type
+              (identifier))))))
     (identifier))
   (property_declaration
     (variable_declaration
@@ -1546,12 +1566,13 @@ val j: () -> () -> @A dynamic? = x
         (parenthesized_type
           (function_type
             (function_type_parameters)
-            (user_type
+            (modified_type
               (type_modifiers
                 (annotation
                   (user_type
                     (identifier))))
-              (identifier))))))
+              (user_type
+                (identifier)))))))
     (identifier))
   (property_declaration
     (variable_declaration
@@ -1560,11 +1581,14 @@ val j: () -> () -> @A dynamic? = x
         (function_type_parameters)
         (function_type
           (function_type_parameters)
-          (nullable_type
+          (modified_type
             (type_modifiers
               (annotation
                 (user_type
-                  (identifier))))))))
+                  (identifier))))
+            (nullable_type
+              (user_type
+                (identifier)))))))
     (identifier)))
 
 ==============================
@@ -1763,3 +1787,262 @@ class C {
             (assignment
               (identifier)
               (number_literal))))))))
+
+==============================
+Class bodies after delegations with braces, brackets, and type arguments
+==============================
+
+class A : B by foo<X, Y>(1, { a }) { val z = 1 }
+class C : D by object : E by foo { val y = 1 } { val z = 2 }
+class F : D by foo(object : E by g { val y = 1 })
+{ val z = 3 }
+class G : B by c(), D by e
+fun f() { g { 1 } }
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (call_expression
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)))
+              (type_projection
+                (user_type
+                  (identifier))))
+            (value_arguments
+              (value_argument
+                (number_literal))
+              (value_argument
+                (lambda_literal
+                  (identifier))))))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal))))
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (object_literal
+            (delegation_specifiers
+              (delegation_specifier
+                (explicit_delegation
+                  (user_type
+                    (identifier))
+                  (identifier))))
+            (class_body
+              (property_declaration
+                (variable_declaration
+                  (identifier))
+                (number_literal)))))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal))))
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (call_expression
+            (identifier)
+            (value_arguments
+              (value_argument
+                (object_literal
+                  (delegation_specifiers
+                    (delegation_specifier
+                      (explicit_delegation
+                        (user_type
+                          (identifier))
+                        (identifier))))
+                  (class_body
+                    (property_declaration
+                      (variable_declaration
+                        (identifier))
+                      (number_literal))))))))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal))))
+  (class_declaration
+    (identifier)
+    (delegation_specifiers
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (call_expression
+            (identifier)
+            (value_arguments))))
+      (delegation_specifier
+        (explicit_delegation
+          (user_type
+            (identifier))
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (call_expression
+          (identifier)
+          (annotated_lambda
+            (lambda_literal
+              (number_literal))))))))
+
+==============================
+Annotated receivers
+==============================
+
+fun @A Foo.f() {}
+val @A Foo.x: Int get() = 1
+val g = fun @A Foo.(y: Int) = y
+
+---
+
+(source_file
+  (function_declaration
+    (type_modifiers
+      (annotation
+        (user_type
+          (identifier))))
+    (user_type
+      (identifier))
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block)))
+  (property_declaration
+    (type_modifiers
+      (annotation
+        (user_type
+          (identifier))))
+    (user_type
+      (identifier))
+    (variable_declaration
+      (identifier)
+      (user_type
+        (identifier)))
+    (getter
+      (function_body
+        (number_literal))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (anonymous_function
+      (type_modifiers
+        (annotation
+          (user_type
+            (identifier))))
+      (user_type
+        (identifier))
+      (function_value_parameters
+        (parameter
+          (identifier)
+          (user_type
+            (identifier))))
+      (function_body
+        (identifier)))))
+
+==============================
+Accessors on the line of their property
+==============================
+
+class C {
+  var a: Int get set
+  var b: Int get private set
+  var c: Int get set(v) { c = v }
+  var d: Int set @A get
+  var e = 1
+    get internal set
+  val f = x get set
+  var g: Int = 1; private set
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter
+          (modifiers
+            (visibility_modifier))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (getter)
+        (setter
+          (identifier)
+          (function_body
+            (block
+              (assignment
+                (identifier)
+                (identifier))))))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (setter)
+        (getter
+          (modifiers
+            (annotation
+              (user_type
+                (identifier))))))
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal)
+        (getter)
+        (setter
+          (modifiers
+            (visibility_modifier))))
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (infix_expression
+          (identifier)
+          (identifier)
+          (identifier)))
+      (property_declaration
+        (variable_declaration
+          (identifier)
+          (user_type
+            (identifier)))
+        (number_literal)
+        (setter
+          (modifiers
+            (visibility_modifier)))))))
