@@ -272,10 +272,10 @@ test('retains incomplete annotated constructor recovery nodes and ranges', () =>
       ],
       [
         'class Foo\n @Marker\n public constructor',
-        '(source_file (class_declaration name: (identifier)) (annotated_expression (annotation (user_type (identifier))) (infix_expression (identifier) (identifier) (MISSING identifier))))',
+        '(source_file (class_declaration name: (identifier)) (ERROR (modifiers (annotation (user_type (identifier))) (visibility_modifier))))',
         [
           ['class_declaration', 'class Foo', 0, 9],
-          ['annotated_expression', '@Marker\n public constructor', 11, 38],
+          ['ERROR', '@Marker\n public constructor', 11, 38],
         ],
       ],
     ] as const) {
@@ -289,62 +289,6 @@ test('retains incomplete annotated constructor recovery nodes and ranges', () =>
         ).toEqual(expectedChildren);
       } finally {
         tree.delete();
-      }
-    }
-  } finally {
-    parser.delete();
-  }
-});
-
-test('retains annotated assignments after a local class with conflicting visibility words', () => {
-  const parser = new Parser().setLanguage(language);
-  const source = 'fun f(){ class Foo\n@A\n public private constructor() = 1\n}';
-  const tree = parser.parse(source)!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    expect(tree.rootNode.descendantsOfType('primary_constructor')).toEqual([]);
-    expect(
-      tree.rootNode
-        .descendantsOfType('assignment')
-        .map((node) => [
-          [node.parent!.type, ...range(node.parent!)],
-          range(node),
-          [node.childForFieldName('left')!.type, ...range(node.childForFieldName('left')!)],
-          [node.childForFieldName('right')!.type, ...range(node.childForFieldName('right')!)],
-        ])
-    ).toEqual([
-      [
-        ['annotated_expression', '@A\n public private constructor() = 1', 19, 55],
-        ['public private constructor() = 1', 23, 55],
-        ['infix_expression', 'public private constructor()', 23, 51],
-        ['number_literal', '1', 54, 55],
-      ],
-    ]);
-  } finally {
-    tree.delete();
-    parser.delete();
-  }
-});
-
-test('retains annotated infix expressions and assignments after a local class', () => {
-  const parser = new Parser().setLanguage(language);
-  try {
-    for (const modifier of ['public', 'private', 'protected', 'internal']) {
-      for (const operand of ['x', '1', 'x + 1', 'call()', 'x::class', '`x`::class']) {
-        for (const suffix of ['', ' = 1']) {
-          const expression = `@A\n ${modifier} constructor(${operand})`;
-          const source = `fun f(){ class Foo\n${expression}${suffix}\n}`;
-          const tree = parser.parse(source)!;
-          try {
-            expect(tree.rootNode.hasError, source).toBe(false);
-            expect(tree.rootNode.descendantsOfType('primary_constructor'), source).toEqual([]);
-            const annotated = tree.rootNode.descendantsOfType('annotated_expression')[0]!;
-            expect(annotated.text, source).toBe(expression + suffix);
-            expect(annotated.descendantsOfType('infix_expression'), source).toHaveLength(1);
-          } finally {
-            tree.delete();
-          }
-        }
       }
     }
   } finally {

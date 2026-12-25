@@ -2046,3 +2046,164 @@ class C {
         (setter
           (modifiers
             (visibility_modifier)))))))
+
+==============================
+Primary constructors after several annotation lines
+==============================
+
+class Cache<T>
+@Internal
+@Deprecated("Use (another", level = Level.HIDDEN)
+protected constructor(val size: Int) : Base<T>(size)
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (primary_constructor
+      (modifiers
+        (annotation
+          (user_type
+            (identifier)))
+        (annotation
+          (constructor_invocation
+            (user_type
+              (identifier))
+            (value_arguments
+              (value_argument
+                (string_literal
+                  (string_content)))
+              (value_argument
+                (identifier)
+                (navigation_expression
+                  (identifier)
+                  (identifier))))))
+        (visibility_modifier))
+      (class_parameters
+        (class_parameter
+          (identifier)
+          (user_type
+            (identifier)))))
+    (delegation_specifiers
+      (delegation_specifier
+        (constructor_invocation
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)))))
+          (value_arguments
+            (value_argument
+              (identifier))))))))
+
+==============================
+File annotations on one line
+==============================
+
+@file:JvmName("Names") @file:Internal @file:[A B]
+
+package a
+
+---
+
+(source_file
+  (file_annotation
+    (constructor_invocation
+      (user_type
+        (identifier))
+      (value_arguments
+        (value_argument
+          (string_literal
+            (string_content))))))
+  (file_annotation
+    (user_type
+      (identifier)))
+  (file_annotation
+    (user_type
+      (identifier))
+    (user_type
+      (identifier)))
+  (package_header
+    (qualified_identifier
+      (identifier))))
+
+==============================
+Companion blocks
+==============================
+
+class Items {
+  companion {
+    fun empty() = Items()
+  }
+  companion object
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (class_body
+      (companion_block
+        (class_body
+          (function_declaration
+            (identifier)
+            (function_value_parameters)
+            (function_body
+              (call_expression
+                (identifier)
+                (value_arguments))))))
+      (companion_object))))
+
+==============================
+Supertype arguments on the next line
+==============================
+
+class Settings(project: Project) : Base<State>
+  (ID, project),
+  Component<State> {
+  val x = 1
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (primary_constructor
+      (class_parameters
+        (class_parameter
+          (identifier)
+          (user_type
+            (identifier)))))
+    (delegation_specifiers
+      (delegation_specifier
+        (constructor_invocation
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier)))))
+          (value_arguments
+            (value_argument
+              (identifier))
+            (value_argument
+              (identifier)))))
+      (delegation_specifier
+        (user_type
+          (identifier)
+          (type_arguments
+            (type_projection
+              (user_type
+                (identifier)))))))
+    (class_body
+      (property_declaration
+        (variable_declaration
+          (identifier))
+        (number_literal)))))
