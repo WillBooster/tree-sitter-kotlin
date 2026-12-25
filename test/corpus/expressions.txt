@@ -986,6 +986,82 @@ fun f() {
             (block)))))))
 
 =========================================
+Nullable types in intersections and type arguments of super
+=========================================
+
+val a: @Y A<T>? & B<U>? = b
+val c: () -> T & Any = d
+val e: (T & Any)? = f
+class G {
+  override fun h() = super<I>.h()
+}
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier)
+      (non_nullable_type
+        (nullable_type
+          (user_type
+            (type_modifiers
+              (annotation
+                (user_type
+                  (identifier))))
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier))))))
+        (nullable_type
+          (user_type
+            (identifier)
+            (type_arguments
+              (type_projection
+                (user_type
+                  (identifier))))))))
+    (identifier))
+  (property_declaration
+    (variable_declaration
+      (identifier)
+      (function_type
+        (function_type_parameters)
+        (non_nullable_type
+          (user_type
+            (identifier))
+          (user_type
+            (identifier)))))
+    (identifier))
+  (property_declaration
+    (variable_declaration
+      (identifier)
+      (nullable_type
+        (parenthesized_type
+          (non_nullable_type
+            (user_type
+              (identifier))
+            (user_type
+              (identifier))))))
+    (identifier))
+  (class_declaration
+    name: (identifier)
+    (class_body
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        name: (identifier)
+        (function_value_parameters)
+        (function_body
+          (call_expression
+            (navigation_expression
+              (super_expression
+                (user_type
+                  (identifier)))
+              (identifier))
+            (value_arguments)))))))
+
+=========================================
 Calls with arguments and a trailing lambda
 =========================================
 

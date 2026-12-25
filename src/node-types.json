@@ -355,6 +355,10 @@
         {
           "type": "type_constraints",
           "named": true
+        },
+        {
+          "type": "type_modifiers",
+          "named": true
         }
       ]
     }
@@ -638,23 +642,15 @@
       "required": false,
       "types": [
         {
+          "type": "expression",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
         {
-          "type": "nullable_type",
-          "named": true
-        },
-        {
-          "type": "parenthesized_type",
-          "named": true
-        },
-        {
-          "type": "type_modifiers",
-          "named": true
-        },
-        {
-          "type": "user_type",
+          "type": "type_arguments",
           "named": true
         }
       ]
@@ -1801,10 +1797,6 @@
       "multiple": true,
       "required": false,
       "types": [
-        {
-          "type": "non_nullable_type",
-          "named": true
-        },
         {
           "type": "nullable_type",
           "named": true

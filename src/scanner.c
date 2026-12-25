@@ -2252,6 +2252,7 @@ static bool scan_type_arguments(TSLexer *lexer, bool skip_chars, bool stop_at_se
     return true;
 }
 
+static bool scan_type_word(TSLexer *lexer, bool *modifier);
 static bool scan_type_annotation(TSLexer *lexer);
 
 // Types nested deeper are not recognized, so that of many `<` that open no type arguments (`a < b, a < b, …`), only this
@@ -2278,16 +2279,8 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
         bool in_angles = (angles >> (depth - 1)) & 1;
         modifier = parameters = false;
         if (is_identifier_start(c)) {
-            char word[MAX_WORD_SIZE] = {0};
-            read_following_word(lexer, word);
-            modifier = streq(word, "in") || streq(word, "out") || streq(word, "suspend");
-            if (after_type || (!modifier && (streq(word, "this") || is_template_keyword(word)))) return false;
+            if (after_type || !scan_type_word(lexer, &modifier)) return false;
             type = true;
-            if (streq(word, "context") && scan_whitespace_and_comments(lexer, true, false) && lexer->lookahead == '(') {
-                advance(lexer);
-                if (!scan_bracket(lexer, '(', ')', 0, false, true)) return false;
-                modifier = true;
-            }
             continue;
         }
         advance(lexer);
@@ -2297,11 +2290,8 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
                 type = false;
                 break;
             case '`':
-                if (after_type || !scan_literal_rest(lexer, c, 0, false)) return false;
-                type = true;
-                break;
             case '*':
-                if (after_type) return false;
+                if (after_type || (c == '`' && !scan_literal_rest(lexer, c, 0, false))) return false;
                 type = true;
                 break;
             case '(':
@@ -2338,6 +2328,18 @@ static bool scan_type_arguments_start(TSLexer *lexer) {
         }
     }
     return true;
+}
+
+// Scans a name or a modifier, which context parameters are too.
+static bool scan_type_word(TSLexer *lexer, bool *modifier) {
+    char word[MAX_WORD_SIZE] = {0};
+    read_following_word(lexer, word);
+    *modifier = streq(word, "in") || streq(word, "out") || streq(word, "suspend");
+    if (!*modifier && (streq(word, "this") || is_template_keyword(word))) return false;
+    if (!streq(word, "context") || !scan_whitespace_and_comments(lexer, true, false) || lexer->lookahead != '(') return true;
+    *modifier = true;
+    advance(lexer);
+    return scan_bracket(lexer, '(', ')', 0, false, true);
 }
 
 // Unlike elsewhere, a `(` after whitespace starts the annotated type (`@Composable () -> Unit`), not arguments.

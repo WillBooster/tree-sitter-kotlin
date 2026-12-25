@@ -589,7 +589,7 @@ val x = 1
             (identifier))
           (value_arguments
             (value_argument
-              (navigation_expression
+              (callable_reference
                 (identifier)))))))
     (identifier)
     (function_value_parameters)
@@ -603,7 +603,7 @@ val x = 1
             (identifier))
           (value_arguments
             (value_argument
-              (navigation_expression
+              (callable_reference
                 (identifier))))))
       (annotation
         (constructor_invocation

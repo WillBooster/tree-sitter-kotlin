@@ -559,7 +559,7 @@ class K {
                   (identifier))
                 (value_arguments
                   (value_argument
-                    (navigation_expression
+                    (callable_reference
                       (identifier)))))))
           (function_body
             (number_literal))))
@@ -1605,7 +1605,7 @@ fun f(a: Int) {
             (identifier))
           (number_literal))
         (identifier)
-        (navigation_expression
+        (callable_reference
           (identifier))))))
 
 ================================================================================

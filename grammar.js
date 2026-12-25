@@ -30,6 +30,7 @@ module.exports = grammar({
   name: 'kotlin',
 
   conflicts: ($) => [
+    [$.non_nullable_type, $._reserved_identifier],
     [$._named_destructuring_entry, $.annotated_expression],
     [$._positional_destructuring_entry, $.annotated_expression],
     [$.annotated_expression, $.when_subject],
@@ -42,7 +43,6 @@ module.exports = grammar({
     [$._mutable_named_entry, $._immutable_named_entry],
     [$.if_expression, $.parenthesized_expression],
     [$.class_body, $.enum_class_body],
-
 
     [$.user_type],
     [$.type, $._receiver_type],
@@ -65,7 +65,6 @@ module.exports = grammar({
     [$.variable_declaration, $.type_modifiers],
     [$.variable_declaration],
 
-    [$.function_value_parameters, $.function_type_parameters],
     [$.parenthesized_type, $.function_type_parameters],
 
     [$.class_modifier, $._reserved_identifier],
@@ -150,11 +149,17 @@ module.exports = grammar({
     // never scanned: it tells the scanner that a backing field may follow (see `property_declaration`)
     sym('_backing_field_position'),
     '?',
-    // the `<` of `type_arguments`
+    // the `<` of `type_arguments` and of `super<T>`
     sym('_type_arguments_start'),
   ],
 
-  inline: ($) => [$._statements, $._identifier, $._control_structure_body, $._non_function_type],
+  inline: ($) => [
+    $._statements,
+    $._identifier,
+    $._control_structure_body,
+    $._non_function_type,
+    $._intersection_operand,
+  ],
 
   precedences: ($) => [
     [$.block, $.lambda_literal],
@@ -647,17 +652,18 @@ module.exports = grammar({
 
     type: ($) => choice($._non_function_type, $.function_type),
 
-    _non_function_type: ($) =>
-      choice($.user_type, $.nullable_type, $.non_nullable_type, $.parenthesized_type, 'dynamic'),
+    _non_function_type: ($) => choice($._intersection_operand, $.non_nullable_type),
+
+    _intersection_operand: ($) => choice($.user_type, $.nullable_type, $.parenthesized_type, 'dynamic'),
 
     user_type: ($) => seq(optional($.type_modifiers), sep1($._simple_user_type, '.')),
 
     _simple_user_type: ($) => prec.right(seq($._identifier, optional($.type_arguments))),
 
-    nullable_type: ($) => seq(optional($.type_modifiers), $._non_function_type, '?'),
+    nullable_type: ($) => seq(optional($.type_modifiers), $._intersection_operand, '?'),
 
     non_nullable_type: ($) =>
-      prec.right(seq(optional($.type_modifiers), $.type, '&', optional($.type_modifiers), $.type)),
+      prec.right(seq(optional($.type_modifiers), $._intersection_operand, '&', optional($.type_modifiers), $.type)),
 
     _receiver_type: ($) =>
       seq(optional($.type_modifiers), choice($.user_type, 'dynamic', $.parenthesized_type, $.nullable_type)),
@@ -884,9 +890,9 @@ module.exports = grammar({
       prec.right(
         choice(
           'super',
-          seq('super', '<', $.type, '>'),
+          seq('super', alias(sym('_type_arguments_start'), '<'), $.type, '>'),
           seq('super@', $.identifier),
-          seq('super', '<', $.type, '>', token.immediate('@'), $.identifier)
+          seq('super', alias(sym('_type_arguments_start'), '<'), $.type, '>', token.immediate('@'), $.identifier)
         )
       ),
 
@@ -992,11 +998,7 @@ module.exports = grammar({
     callable_reference: ($) =>
       prec(
         PREC.CALL,
-        seq(
-          optional(seq($.expression, optional($.type_arguments), optional('?'))),
-          '::',
-          choice($.identifier, 'class')
-        )
+        seq(optional(seq($.expression, optional($.type_arguments), optional('?'))), '::', choice($.identifier, 'class'))
       ),
 
     navigation_expression: ($) =>
