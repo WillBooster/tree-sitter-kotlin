@@ -2633,3 +2633,91 @@ fun f() {
           (identifier)
           (identifier))
         (identifier)))))
+
+==============================
+Function types with a nullable receiver in expressions
+==============================
+
+val a = block as Any?.(Any?) -> Unit
+val b = box<Any?.() -> Unit>(1)
+val c = d?.(e)(f)
+val g = { it.this() }
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (as_expression
+      (identifier)
+      (function_type
+        (nullable_type
+          (user_type
+            (identifier)))
+        (function_type_parameters
+          (nullable_type
+            (user_type
+              (identifier))))
+        (user_type
+          (identifier)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (identifier)
+      (type_arguments
+        (type_projection
+          (function_type
+            (nullable_type
+              (user_type
+                (identifier)))
+            (function_type_parameters)
+            (user_type
+              (identifier)))))
+      (value_arguments
+        (value_argument
+          (number_literal)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (call_expression
+      (navigation_expression
+        (identifier)
+        (parenthesized_expression
+          (identifier)))
+      (value_arguments
+        (value_argument
+          (identifier)))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (lambda_literal
+      (call_expression
+        (navigation_expression
+          (identifier)
+          (this_expression))
+        (value_arguments)))))
+
+==============================
+Repeated underscores in numbers
+==============================
+
+val a = 0b0100__0000 + 0xF__F + 1__000L
+val b = 1__0.5__0
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (binary_expression
+      (binary_expression
+        (number_literal)
+        (number_literal))
+      (number_literal)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (float_literal)))

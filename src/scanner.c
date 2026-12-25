@@ -1661,13 +1661,16 @@ comment:
     return false;
 }
 
+static bool scan_function_type_rest(TSLexer *lexer);
+
 static bool scan_question(TSLexer *lexer, const bool *valid_symbols) {
     advance(lexer);
     if (valid_symbols[Q_DOT] && lexer->lookahead == '.') {
         advance(lexer);
         lexer->result_symbol = Q_DOT;
         lexer->mark_end(lexer);
-        return true;
+        // In `x as T?.(A) -> B`, the `?` belongs to the receiver type of a function type.
+        return lexer->lookahead != '(' || !scan_function_type_rest(lexer);
     }
     if (!valid_symbols[NULLABLE_MARKER] || lexer->lookahead != ':') return false;
     // Leave `?:` and `?:::name` to the Elvis lexer, but split `?::name` before the double colon.
@@ -1677,6 +1680,21 @@ static bool scan_question(TSLexer *lexer, const bool *valid_symbols) {
     advance(lexer);
     lexer->result_symbol = NULLABLE_MARKER;
     return lexer->lookahead != ':';
+}
+
+// Tells whether `->` follows the parentheses ahead. The scan is bounded, so that repeated unclosed parentheses take time
+// linear in the input length.
+static bool scan_function_type_rest(TSLexer *lexer) {
+    TypeLookahead lookahead = {
+        .lexer = {.lookahead = lexer->lookahead, .advance = advance_type_lookahead, .eof = type_lookahead_eof},
+        .source = lexer,
+        .remaining = 1024,
+    };
+    skip(&lookahead.lexer);
+    if (!skip_to_closing_bracket(&lookahead.lexer, '(', ')', 0) ||
+        !skip_whitespace_and_comments(&lookahead.lexer, true) || lookahead.lexer.lookahead != '-') return false;
+    skip(&lookahead.lexer);
+    return lookahead.lexer.lookahead == '>';
 }
 
 typedef struct {

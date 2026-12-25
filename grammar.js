@@ -964,7 +964,11 @@ module.exports = grammar({
       prec(
         PREC.CALL,
         choice(
-          seq($.expression, choice('.', alias(sym('_q_dot'), '?.')), choice($.identifier, $.parenthesized_expression)),
+          seq(
+            $.expression,
+            choice('.', alias(sym('_q_dot'), '?.')),
+            choice($.identifier, $.this_expression, $.parenthesized_expression)
+          ),
           seq($.expression, '::', choice($.identifier, 'class'))
         )
       ),
@@ -1050,13 +1054,9 @@ module.exports = grammar({
     escape_sequence: () => token.immediate(prec(1, seq('\\', choice(/[^xu0-7]/, /u[0-9a-fA-F]{4}/)))),
 
     number_literal: () => {
-      const separator = '_';
-      const decimal = /[0-9]+/;
-      const hex = /[0-9a-fA-F]/;
-      const bin = /[01]/;
-      const decimalDigits = seq(repeat1(decimal), repeat(seq(separator, repeat1(decimal))));
-      const hexDigits = seq(repeat1(hex), repeat(seq(separator, repeat1(hex))));
-      const binDigits = seq(repeat1(bin), repeat(seq(separator, repeat1(bin))));
+      const decimalDigits = /[0-9](_*[0-9])*/;
+      const hexDigits = /[0-9a-fA-F](_*[0-9a-fA-F])*/;
+      const binDigits = /[01](_*[01])*/;
 
       return token(
         seq(choice(decimalDigits, seq(/0[xX]/, hexDigits), seq(/0[bB]/, binDigits)), optional(/([lL]|[uU][lL]?)/))
@@ -1064,16 +1064,14 @@ module.exports = grammar({
     },
 
     float_literal: () => {
-      const separator = '_';
-      const decimal = /[0-9]+/;
-      const exponent = /[eE][+-]?[0-9]+/;
-      const decimalDigits = seq(repeat1(decimal), repeat(seq(separator, repeat1(decimal))));
+      const exponent = /[eE][+-]?[0-9](_*[0-9])*/;
+      const decimalDigits = /[0-9](_*[0-9])*/;
 
       return token(
         seq(
           choice(
             seq(decimalDigits, exponent, optional(/[fF]/)),
-            seq(optional(decimalDigits), '.', repeat1(decimalDigits), optional(exponent), optional(/[fF]/)),
+            seq(optional(decimalDigits), '.', decimalDigits, optional(exponent), optional(/[fF]/)),
             seq(decimalDigits, /[fF]/)
           )
         )
