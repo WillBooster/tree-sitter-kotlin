@@ -1330,7 +1330,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             }
             switch (lexer->lookahead) {
                 case '!': {
-                    skip(lexer);
+                    advance(lexer);
                     if (lexer->lookahead == '=' || lexer->lookahead == '!') {
                         return false;
                     }
