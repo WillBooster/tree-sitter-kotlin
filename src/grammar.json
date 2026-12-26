@@ -7679,25 +7679,24 @@
         {
           "type": "ALIAS",
           "content": {
-            "type": "IMMEDIATE_TOKEN",
-            "content": {
-              "type": "PREC",
-              "value": 2,
-              "content": {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "PATTERN",
-                    "value": "[\\p{L}_][\\p{L}_\\p{Nd}]*",
-                    "flags": "u"
-                  },
-                  {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_plain_template_name"
+              },
+              {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 2,
+                  "content": {
                     "type": "PATTERN",
                     "value": "`[^\\r\\n`]+`"
                   }
-                ]
+                }
               }
-            }
+            ]
           },
           "named": true,
           "value": "identifier"
@@ -7705,15 +7704,8 @@
         {
           "type": "ALIAS",
           "content": {
-            "type": "IMMEDIATE_TOKEN",
-            "content": {
-              "type": "PREC",
-              "value": 2,
-              "content": {
-                "type": "STRING",
-                "value": "this"
-              }
-            }
+            "type": "SYMBOL",
+            "name": "_this_reference"
           },
           "named": true,
           "value": "this_expression"
@@ -8088,9 +8080,18 @@
     "label": {
       "type": "TOKEN",
       "content": {
-        "type": "PATTERN",
-        "value": "[\\p{L}_][\\p{L}_\\p{Nd}]*@",
-        "flags": "u"
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "PATTERN",
+            "value": "[a-zA-Z_\\u{AA}-\\u{10FFFF}][a-zA-Z_0-9\\u{AA}-\\u{10FFFF}]*",
+            "flags": "u"
+          },
+          {
+            "type": "STRING",
+            "value": "@"
+          }
+        ]
       }
     },
     "_identifier": {
@@ -8113,7 +8114,7 @@
         "members": [
           {
             "type": "PATTERN",
-            "value": "[\\p{L}_][\\p{L}_\\p{Nd}]*",
+            "value": "[a-zA-Z_\\u{AA}-\\u{10FFFF}][a-zA-Z_0-9\\u{AA}-\\u{10FFFF}]*",
             "flags": "u"
           },
           {
@@ -8596,6 +8597,14 @@
     {
       "type": "SYMBOL",
       "name": "_keyword_reference"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_this_reference"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_plain_template_name"
     },
     {
       "type": "SYMBOL",
