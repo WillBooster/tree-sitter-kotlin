@@ -137,6 +137,9 @@ module.exports = grammar({
     '?',
     // the `<` of `type_arguments` and of `super<T>`
     sym('_type_arguments_start'),
+    sym('_not_in'),
+    // never scanned: it tells the scanner that a trailing lambda may follow on the next line (see `call_expression`)
+    sym('_next_line_lambda_position'),
   ],
 
   // The scanner returns it only before the brace that it found at `_delegation_start`.
@@ -773,7 +776,10 @@ module.exports = grammar({
     },
 
     in_expression: ($) =>
-      prec.left(PREC.IN, seq(field('left', $.expression), choice('in', '!in'), field('right', $.expression))),
+      prec.left(
+        PREC.IN,
+        seq(field('left', $.expression), choice('in', alias(sym('_not_in'), '!in')), field('right', $.expression))
+      ),
 
     is_expression: ($) =>
       prec.left(
@@ -799,7 +805,11 @@ module.exports = grammar({
         seq(
           $.expression,
           optional($.type_arguments),
-          choice($.value_arguments, seq(optional($.value_arguments), $.annotated_lambda))
+          choice(
+            $.value_arguments,
+            // Only after arguments may a trailing lambda start on the next line.
+            seq(optional(seq($.value_arguments, optional(sym('_next_line_lambda_position')))), $.annotated_lambda)
+          )
         )
       ),
 
@@ -917,7 +927,7 @@ module.exports = grammar({
 
     _when_condition: ($) => choice($.expression, $.range_test, $.type_test),
 
-    range_test: ($) => seq(choice(alias(sym('_in'), 'in'), '!in'), $.expression),
+    range_test: ($) => seq(choice(alias(sym('_in'), 'in'), alias(sym('_not_in'), '!in')), $.expression),
 
     type_test: ($) => seq(choice('is', alias(sym('_not_is'), '!is')), $.type),
 
@@ -1024,7 +1034,7 @@ module.exports = grammar({
     // length (without its `prec(2)`, `$this` lexes as a name again), while a longer name such as `$thisX` still wins.
     _template_name: ($) =>
       choice(
-        alias(token.immediate(prec(2, /[\p{L}_][\p{L}_\p{Nd}]*/u)), $.identifier),
+        alias(token.immediate(prec(2, choice(/[\p{L}_][\p{L}_\p{Nd}]*/u, /`[^\r\n`]+`/))), $.identifier),
         alias(token.immediate(prec(2, 'this')), $.this_expression),
         // As in Kotlin, another hard keyword after `$` is an error: the scanner lexes it, and the grammar then expects
         // `_keyword_reference_end`, which is never scanned. The first alias keeps a name required in `interpolation`; the

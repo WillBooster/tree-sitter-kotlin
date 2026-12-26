@@ -81,7 +81,11 @@ clone detekt https://github.com/detekt/detekt ba9a8ac639612dd05deb1179ae877c67c6
 
 # Apache-2.0
 clone arrow https://github.com/arrow-kt/arrow cf5933928bb97d027ab07de00a27a81db58e53d0 \
-  '/arrow-libs/integrations/arrow-core-jackson/src/test/kotlin/arrow/integrations/jackson/module/DataHelpers.kt'
+  '/arrow-libs/integrations/arrow-core-jackson/src/test/kotlin/arrow/integrations/jackson/module/DataHelpers.kt' \
+  '/arrow-libs/optics/arrow-optics-ksp-plugin/src/main/kotlin/arrow/optics/plugin/internals/domain.kt'
+# Apache-2.0
+clone http4k https://github.com/http4k/http4k 9ebdc16d1a09a9e8ff0e748c199914a68328bb3c \
+  '/src/typeflows/kotlin/workflows/Build.kt'
 
 # GPL-3.0
 clone gkd https://github.com/gkd-kit/gkd 301e7e0a2aeb6ede954dcb93dbf53e56ae45a57d \
@@ -107,6 +111,10 @@ clone home-assistant-android https://github.com/home-assistant/android f567a4848
 # Apache-2.0
 clone kotlin https://github.com/JetBrains/kotlin cd1cb3ff26c4d9a9a7d0f9fdab22e248ed0e56ba \
   '/analysis/analysis-api-fir/src/org/jetbrains/kotlin/analysis/api/fir/utils/ConeTypePointer.kt' \
+  '/analysis/light-classes-base/src/org/jetbrains/kotlin/asJava/classes/implUtils.kt' \
+  '/compiler/backend.common.jvm/src/org/jetbrains/kotlin/load/kotlin/inlineClassMapping.kt' \
+  '/compiler/fir/semantics.api/src/org/jetbrains/kotlin/fir/scopes/impl/FirAbstractStarImportingScope.kt' \
+  '/compiler/ir/backend.jvm/codegen/src/org/jetbrains/kotlin/backend/jvm/intrinsics/IrIntrinsicMethods.kt' \
   '/compiler/psi/psi-api/src/org/jetbrains/kotlin/psi/KtCommonFile.kt' \
   '/compiler/test-infrastructure/testFixtures/org/jetbrains/kotlin/test/TestStepBuilder.kt' \
   '/libraries/stdlib/unsigned/src/kotlin/UByteArray.kt' \

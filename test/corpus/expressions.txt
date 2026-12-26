@@ -3080,3 +3080,95 @@ val a: Map<B, @C<D> E> = f<@[G H] I, @`j k`<@L<M> N>(1) O, @P () -> Q>()
               (user_type
                 (identifier))))))
       (value_arguments))))
+
+=========================================
+A name in backticks in a string template
+=========================================
+
+val a = "$`b c` $` d"
+val b = """$`c d` $`e"""
+val c = $"""f $g"""
+val d = $$"$h $$`i`$$`j"
+
+---
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (string_literal
+      (interpolation
+        (identifier))
+      (string_content)
+      (string_content)
+      (string_content)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (multiline_string_literal
+      (interpolation
+        (identifier))
+      (string_content)
+      (string_content)
+      (string_content)))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (multiline_string_literal
+      (string_content)
+      (interpolation
+        (identifier))))
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (string_literal
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (string_content))))
+
+=========================================
+A negated name that starts like an operator
+=========================================
+
+fun f() {
+    if (!inside) return !installed
+    when (a) {
+        !in b, !inner -> 1
+        !in c -> !issued
+        else -> !index
+    }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (if_expression
+          (unary_expression
+            (identifier))
+          (return_expression
+            (unary_expression
+              (identifier))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (range_test
+              (identifier))
+            (unary_expression
+              (identifier))
+            (number_literal))
+          (when_entry
+            (range_test
+              (identifier))
+            (unary_expression
+              (identifier)))
+          (when_entry
+            (unary_expression
+              (identifier))))))))
