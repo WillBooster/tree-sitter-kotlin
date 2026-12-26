@@ -6,7 +6,6 @@
 
 #include <stddef.h>
 #include <string.h>
-#include <wctype.h>
 
 enum TokenType {
     DESTRUCTURING_TYPE_START,
@@ -73,16 +72,8 @@ static inline bool is_hex_digit(int32_t c) {
 
 static inline bool is_ascii_alpha(int32_t c) { return ((uint32_t)c | 32) - 'a' < 26; }
 
-static inline bool is_alpha(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : iswalpha((wint_t)c) != 0;
-}
-
-static inline bool is_alnum(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) : iswalnum((wint_t)c) != 0;
-}
-
 static inline bool is_space(int32_t c) {
-    return (uint32_t)c < 0x80 ? c == ' ' || (uint32_t)c - '\t' < 5 : iswspace((wint_t)c) != 0;
+    return c == ' ' || (uint32_t)c - '\t' < 5;
 }
 
 static inline bool streq(const char *a, const char *b) {
@@ -102,18 +93,19 @@ static bool scan_word(TSLexer *lexer, const char *const word) {
     return true;
 }
 
-// Any non-ASCII character may be a letter, which `iswalpha` does not tell in the C locale.
+// Any non-ASCII character may be a letter. `iswalpha` depends on the locale, so native and Wasm parsers would differ.
 static inline bool is_identifier_part(int32_t c) {
     return c > 0x7f || is_digit(c) || is_ascii_alpha(c) || c == '_';
 }
 
+static inline bool is_identifier_start(int32_t c);
 static bool find_word(const char *word, const char (*words)[MAX_WORD_SIZE], uint8_t *index);
 
 static bool scan_words(TSLexer *lexer, const char (*words)[MAX_WORD_SIZE], char scanned_word[MAX_WORD_SIZE],
                        uint8_t *index) {
     // A word is a whole identifier, so that e.g. `value_x` does not match `value`.
     if (!scanned_word[0]) {
-        if (!is_alpha(lexer->lookahead)) {
+        if (!is_identifier_start(lexer->lookahead)) {
             return false;
         }
         uint8_t i = 0;
@@ -1190,15 +1182,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
     if (valid_symbols[KEYWORD_REFERENCE_END] && after_short_template && !error_recovery && scanner->length > 0) {
         if (!scan_multi_dollar_string_part(scanner, lexer)) {
             lexer->result_symbol = MULTI_DOLLAR_STRING_CONTENT;
-        } else if (lexer->result_symbol == MULTI_DOLLAR_INTERPOLATION_START && scanner->after_short_template) {
-            // Error recovery cannot also recover from a second reference right after this one, so the next one is
-            // content: the string has an error already.
-            if (scan_template_keyword(lexer)) {
-                lexer->result_symbol = MULTI_DOLLAR_STRING_CONTENT;
-                scanner->after_short_template = 0;
-            } else {
-                lexer->result_symbol = MULTI_DOLLAR_INTERPOLATION_START;
-            }
         }
         return true;
     }
@@ -1249,7 +1232,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             has_horizontal_space = true;
             skip(lexer);
         }
-        if ((has_horizontal_space && lexer->lookahead == '@') || is_alpha(lexer->lookahead)) {
+        if ((has_horizontal_space && lexer->lookahead == '@') || is_identifier_start(lexer->lookahead)) {
             char scanned_word[MAX_WORD_SIZE] = {0};
             for (;;) {
                 if (lexer->lookahead == '@') {
@@ -1324,7 +1307,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         }
 
         if (!saw_newline) {
-            if (can_separate_accessors && (lexer->lookahead == '@' || is_alpha(lexer->lookahead))) {
+            if (can_separate_accessors && (lexer->lookahead == '@' || is_identifier_start(lexer->lookahead))) {
                 lexer->result_symbol = ACCESSOR_SEPARATOR;
                 return scan_accessor_start(lexer, (char[MAX_WORD_SIZE]){0}, valid_symbols[INFIX_POSITION]);
             }
@@ -1362,7 +1345,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 // `import`, or else a hard keyword that starts an expression, which no complete expression continues
                 // with; a name may continue it as an infix function.
                 default: {
-                    if (!is_alpha(lexer->lookahead)) {
+                    if (!is_identifier_start(lexer->lookahead)) {
                         return false;
                     }
                     // After a block body, which needs no separator, `in` may start a range test entry.
@@ -1434,7 +1417,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             if (lexer->lookahead == '@') {
                 return false;
             }
-            if (is_alpha(lexer->lookahead)) {
+            if (is_identifier_start(lexer->lookahead)) {
                 // Modifiers not followed by a declaration, as in `open = 1` or `sealed = 1`, start a statement of their own.
                 // A context parameter list (`context(…)`) may stand among the modifiers.
                 for (;;) {
@@ -1606,7 +1589,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 advance(lexer);
                 lexer->result_symbol = IN;
                 lexer->mark_end(lexer);
-                return !is_alnum(lexer->lookahead);
+                return !is_identifier_part(lexer->lookahead);
             }
             // Past an `i` that starts no `in`, a comment must not be scanned as a token that starts with the `i`.
             return false;

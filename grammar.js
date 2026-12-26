@@ -936,7 +936,10 @@ module.exports = grammar({
         'try',
         $.block,
         choice(
-          seq(repeat1(seq($.catch_block, optional(sym('_try_continuation_position')))), optional($.finally_block)),
+          seq(
+            repeat1(prec.right(seq($.catch_block, optional(sym('_try_continuation_position'))))),
+            optional($.finally_block)
+          ),
           $.finally_block
         )
       ),
@@ -1090,7 +1093,7 @@ module.exports = grammar({
 
     qualified_identifier: ($) => seq($.identifier, repeat(seq('.', $.identifier))),
 
-    label: () => token(/[a-zA-Z_][a-zA-Z_0-9]*@/),
+    label: () => token(/[\p{L}_][\p{L}_\p{Nd}]*@/u),
 
     _identifier: ($) => choice($.identifier, $._reserved_identifier),
 

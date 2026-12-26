@@ -1400,9 +1400,12 @@ val f = 2
     (variable_declaration
       (identifier))
     (string_literal
-      (ERROR
+      (interpolation
         (identifier)
-        (identifier))))
+        (MISSING "keyword_reference_end"))
+      (interpolation
+        (identifier)
+        (MISSING "keyword_reference_end"))))
   (property_declaration
     (variable_declaration
       (identifier))
@@ -3172,3 +3175,47 @@ fun f() {
           (when_entry
             (unary_expression
               (identifier))))))))
+
+=========================================
+Labels with non-ASCII letters, and names that start with in
+=========================================
+
+fun f() {
+  größe@ for (a in b) { break@größe }
+  when (x) {
+    in_a -> 1
+    inés -> 2
+    in b -> 3
+  }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (labeled_expression
+          (label)
+          (for_statement
+            (variable_declaration
+              (identifier))
+            (identifier)
+            (block
+              (break_expression
+                (identifier)))))
+        (when_expression
+          (when_subject
+            (identifier))
+          (when_entry
+            (identifier)
+            (number_literal))
+          (when_entry
+            (identifier)
+            (number_literal))
+          (when_entry
+            (range_test
+              (identifier))
+            (number_literal)))))))
