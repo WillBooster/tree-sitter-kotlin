@@ -129,7 +129,7 @@ module.exports = grammar({
     sym('_unseparated_member_start'),
     sym('_infix_position'),
     sym('_companion_name_position'),
-    sym('_try_continuation_position'),
+    'finally',
     sym('_import_end'),
     sym('_import_continue'),
     // never scanned: it tells the scanner that a value may follow `return` (see `return_expression`)
@@ -940,22 +940,11 @@ module.exports = grammar({
     type_test: ($) => seq(choice('is', alias(sym('_not_is'), '!is')), $.type),
 
     try_expression: ($) =>
-      seq(
-        'try',
-        $.block,
-        choice(
-          seq(
-            repeat1(prec.right(seq($.catch_block, optional(sym('_try_continuation_position'))))),
-            optional($.finally_block)
-          ),
-          $.finally_block
-        )
-      ),
+      seq('try', $.block, choice(seq(repeat1($.catch_block), optional($.finally_block)), $.finally_block)),
 
     catch_block: ($) => seq('catch', '(', repeat($.annotation), $.identifier, ':', $.type, optional(','), ')', $.block),
 
-    finally_block: ($) =>
-      choice(prec(1, seq(sym('_try_continuation_position'), 'finally', $.block)), seq('finally', $.block)),
+    finally_block: ($) => seq('finally', $.block),
 
     return_expression: ($) =>
       prec.right(
