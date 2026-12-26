@@ -14,10 +14,10 @@
 //! assert!(!tree.root_node().has_error());
 //! ```
 //!
-//! The supported [willbooster-tree-sitter] runtime is version 33.4.0 through 33.x, 36.0.3 through 36.x, 38.x, 52.0.2 through 52.x, 53.x, or 54.x; the upstream
-//! tree-sitter runtime and WillBooster runtimes prior to 33.4.0 reject the parser.
+//! The supported [willbooster-tree-sitter] runtime is version 56.x; the upstream
+//! tree-sitter runtime and WillBooster runtimes prior to 56 reject the parser.
 //!
-//! [`Parser`]: https://docs.rs/willbooster-tree-sitter/54.0.0/tree_sitter/struct.Parser.html
+//! [`Parser`]: https://docs.rs/willbooster-tree-sitter/56.0.0/tree_sitter/struct.Parser.html
 //! [willbooster-tree-sitter]: https://crates.io/crates/willbooster-tree-sitter
 //! [tree-sitter]: https://tree-sitter.github.io/
 
