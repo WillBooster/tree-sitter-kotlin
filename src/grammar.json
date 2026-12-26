@@ -5413,7 +5413,12 @@
                 "value": "in"
               },
               {
-                "type": "STRING",
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_not_in"
+                },
+                "named": false,
                 "value": "!in"
               }
             ]
@@ -5622,8 +5627,25 @@
                     "type": "CHOICE",
                     "members": [
                       {
-                        "type": "SYMBOL",
-                        "name": "value_arguments"
+                        "type": "SEQ",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "value_arguments"
+                          },
+                          {
+                            "type": "CHOICE",
+                            "members": [
+                              {
+                                "type": "SYMBOL",
+                                "name": "_next_line_lambda_position"
+                              },
+                              {
+                                "type": "BLANK"
+                              }
+                            ]
+                          }
+                        ]
                       },
                       {
                         "type": "BLANK"
@@ -6938,7 +6960,12 @@
               "value": "in"
             },
             {
-              "type": "STRING",
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_not_in"
+              },
+              "named": false,
               "value": "!in"
             }
           ]
@@ -7653,9 +7680,18 @@
               "type": "PREC",
               "value": 2,
               "content": {
-                "type": "PATTERN",
-                "value": "[\\p{L}_][\\p{L}_\\p{Nd}]*",
-                "flags": "u"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "PATTERN",
+                    "value": "[\\p{L}_][\\p{L}_\\p{Nd}]*",
+                    "flags": "u"
+                  },
+                  {
+                    "type": "PATTERN",
+                    "value": "`[^\\r\\n`]+`"
+                  }
+                ]
               }
             }
           },
@@ -8615,6 +8651,14 @@
     {
       "type": "SYMBOL",
       "name": "_type_arguments_start"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_not_in"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_next_line_lambda_position"
     }
   ],
   "inline": [

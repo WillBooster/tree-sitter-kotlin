@@ -1756,3 +1756,73 @@ fun body() { val local = 4; get() }
         (call_expression
           (identifier)
           (value_arguments))))))
+
+=========================================
+Brackets and braces that start a statement
+=========================================
+
+fun f() {
+    a
+    [b]
+    val c = this
+    { 1 }
+    d(1)
+    { 2 }
+    e.g
+    { 3 }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (block
+        (identifier)
+        (collection_literal
+          (identifier))
+        (property_declaration
+          (variable_declaration
+            (identifier))
+          (this_expression))
+        (lambda_literal
+          (number_literal))
+        (call_expression
+          (identifier)
+          (value_arguments
+            (value_argument
+              (number_literal)))
+          (annotated_lambda
+            (lambda_literal
+              (number_literal))))
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (lambda_literal
+          (number_literal))))))
+
+=========================================
+A call of a function named import
+=========================================
+
+fun f() = g { return import(a) }
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (function_value_parameters)
+    (function_body
+      (call_expression
+        (identifier)
+        (annotated_lambda
+          (lambda_literal
+            (return_expression
+              (call_expression
+                (identifier)
+                (value_arguments
+                  (value_argument
+                    (identifier)))))))))))

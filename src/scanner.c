@@ -49,6 +49,8 @@ enum TokenType {
     BACKING_FIELD_POSITION,
     NULLABLE_MARKER,
     TYPE_ARGUMENTS_START,
+    NOT_IN,
+    NEXT_LINE_LAMBDA_POSITION,
 };
 
 // The grammar's literal `;`, which the scanner leaves to the lexer.
@@ -852,14 +854,14 @@ static void clear_frames(Scanner *scanner, unsigned from_bytes, unsigned old_byt
     }
 }
 
-// Scans `$$"` or `$$"""` with two or more dollars.
+// Scans the start of a string prefixed with dollars, e.g. `$$"` or `$$"""`.
 static bool scan_multi_dollar_string_start(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     unsigned dollar_count = 0;
     while (lexer->lookahead == '$') {
         advance(lexer);
         dollar_count++;
     }
-    if (dollar_count < 2 || dollar_count > MAX_DOLLAR_COUNT || lexer->lookahead != '"' ||
+    if (dollar_count > MAX_DOLLAR_COUNT || lexer->lookahead != '"' ||
         scanner->length == sizeof(scanner->strings) / sizeof(uint16_t)) {
         return false;
     }
@@ -904,6 +906,7 @@ static unsigned scan_quote_run(TSLexer *lexer, bool multiline, bool has_content)
 }
 
 static bool scan_surplus_dollars(Scanner *scanner, TSLexer *lexer);
+static bool scan_backtick_name(TSLexer *lexer);
 static int step_multi_dollar_char(Scanner *scanner, TSLexer *lexer, unsigned dollar_count, bool multiline,
                                   bool *has_content);
 static bool scan_multi_dollar_run(Scanner *scanner, TSLexer *lexer, unsigned dollar_count, bool *has_content);
@@ -981,18 +984,23 @@ static bool scan_multi_dollar_run(Scanner *scanner, TSLexer *lexer, unsigned dol
         advance(lexer);
         run++;
     }
-    if (run < dollar_count || !(is_identifier_start(lexer->lookahead) || lexer->lookahead == '{')) {
+    bool braced = lexer->lookahead == '{';
+    bool backtick = lexer->lookahead == '`';
+    if (run < dollar_count || !(is_identifier_start(lexer->lookahead) || braced || backtick)) {
         *has_content = true;
         return false;
     }
-    if (!*has_content) {
-        if (run == dollar_count) {
-            lexer->mark_end(lexer);
-            lexer->result_symbol = MULTI_DOLLAR_INTERPOLATION_START;
-            scanner->after_short_template = lexer->lookahead != '{';
-        } else {
-            scanner->surplus_dollars = run - dollar_count - 1;
-        }
+    if (*has_content) {
+        return true;
+    }
+    if (run > dollar_count) {
+        scanner->surplus_dollars = run - dollar_count - 1;
+        return true;
+    }
+    lexer->mark_end(lexer);
+    if (!backtick || scan_backtick_name(lexer)) {
+        lexer->result_symbol = MULTI_DOLLAR_INTERPOLATION_START;
+        scanner->after_short_template = !braced;
     }
     return true;
 }
@@ -1043,15 +1051,27 @@ static bool scan_multi_dollar_escape(TSLexer *lexer, bool multiline, bool *has_c
     return true;
 }
 
+// Scans a name in backticks, which must close on the same line. The scan may pass the end of the string, so whatever
+// precedes the name must be a token of its own.
+static bool scan_backtick_name(TSLexer *lexer) {
+    advance(lexer);
+    bool empty = true;
+    while (!at_eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
+        if (lexer->lookahead == '`') return !empty;
+        empty = false;
+        advance(lexer);
+    }
+    return false;
+}
+
 static bool scan_annotated_constructor(TSLexer *lexer);
+static bool scan_negated_operator(TSLexer *lexer, const bool *valid_symbols);
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool predicting);
 
 static bool scans_token_after_line_break(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols);
 
 static bool scan_prefix_sign(TSLexer *lexer);
-
-static bool scan_full_destructuring_start(TSLexer *lexer);
 
 static bool scan_import_end(TSLexer *lexer);
 
@@ -1192,6 +1212,13 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                 case '$':
                     lexer->mark_end(lexer);
                     advance(lexer);
+                    if (lexer->lookahead == '`') {
+                        if (did_advance) {
+                            return true;
+                        }
+                        lexer->mark_end(lexer);
+                        return !scan_backtick_name(lexer);
+                    }
                     if (is_identifier_start(lexer->lookahead) || lexer->lookahead == '{') {
                         return did_advance;
                     }
@@ -1303,34 +1330,14 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             }
             switch (lexer->lookahead) {
                 case '!': {
-                    skip(lexer);
+                    advance(lexer);
                     if (lexer->lookahead == '=' || lexer->lookahead == '!') {
                         return false;
                     }
                     // Inside a `when`'s braces, a prefix `!` starts the next entry's condition (`… !flag -> …`), unlike
                     // `!is` and `!in`.
                     bool starts_entry = !error_recovery && in_entries(scanner) && !valid_symbols[RETURN_VALUE_POSITION];
-                    if (lexer->lookahead != 'i') {
-                        return starts_entry;
-                    }
-                    if (!starts_entry) {
-                        goto continue_not_is_from_semi;
-                    }
-                    advance(lexer);
-                    int32_t operator_end = lexer->lookahead;
-                    if (operator_end != 's' && operator_end != 'n') {
-                        return true;
-                    }
-                    advance(lexer);
-                    if (is_identifier_part(lexer->lookahead)) {
-                        return true;
-                    }
-                    if (operator_end == 'n') {
-                        return false;
-                    }
-                    lexer->result_symbol = NOT_IS;
-                    lexer->mark_end(lexer);
-                    return true;
+                    return scan_negated_operator(lexer, valid_symbols) || starts_entry;
                 }
                 case '?':
                     return scan_question(lexer, valid_symbols);
@@ -1363,7 +1370,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                         advance(lexer);
                         int32_t c = lexer->lookahead;
                         if (c != 'n' && c != 'f') {
-                            return c == 'm' && scan_word(lexer, "mport") && !is_identifier_part(lexer->lookahead);
+                            return false;
                         }
                         advance(lexer);
                         if (is_identifier_part(lexer->lookahead)) {
@@ -1378,8 +1385,9 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     }
                     uint8_t keyword = 0;
                     bool listed = scan_words(lexer, EXPRESSION_START_KEYWORDS, (char[MAX_WORD_SIZE]){0}, &keyword);
+                    // Elsewhere, `import` is a name (`return import(…)`).
                     if (listed && keyword == 0) {
-                        return true;
+                        return scanner->depth == 0 && !valid_symbols[RETURN_VALUE_POSITION];
                     }
                     if (!listed) {
                         return false;
@@ -1464,28 +1472,19 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             case '>':
             case '<':
             case '=':
-            case '{':
             case '|':
             case '&':
             case '/':
                 return false;
-            case '[':
-                return scan_full_destructuring_start(lexer);
+            // Of expressions, after which `?.` may follow, only a call with arguments takes a lambda on the next line.
+            case '{':
+                return !error_recovery && valid_symbols[Q_DOT] && !valid_symbols[NEXT_LINE_LAMBDA_POSITION];
             case '+':
             case '-':
                 return scan_prefix_sign(lexer);
             // Don't insert a semicolon before `!=`, but do insert one before a unary `!`.
             case '!':
                 skip(lexer);
-                if (lexer->lookahead == 'i' && valid_symbols[NOT_IS]) {
-                    skip(lexer);
-                    if (lexer->lookahead == 's') {
-                        skip(lexer);
-                        if (!is_alnum(lexer->lookahead)) {
-                            return true;
-                        }
-                    }
-                }
                 return lexer->lookahead != '=';
             case '?':
                 return !valid_symbols[Q_DOT] || scan_question(lexer, valid_symbols);
@@ -1594,22 +1593,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         return scan_multi_dollar_string_start(scanner, lexer, valid_symbols);
     }
 
-    if (valid_symbols[NOT_IS]) {
-        if (lexer->lookahead == '!') {
-            advance(lexer);
-        continue_not_is_from_semi:
-            if (lexer->lookahead == 'i') {
-                advance(lexer);
-                if (lexer->lookahead == 's') {
-                    advance(lexer);
-                    lexer->result_symbol = NOT_IS;
-                    lexer->mark_end(lexer);
-                    return !is_alnum(lexer->lookahead);
-                }
-            }
-            // Past a `!` that starts no `!is`, a comment must not be scanned as a token that starts with the `!`.
-            return false;
-        }
+    if ((valid_symbols[NOT_IS] || valid_symbols[NOT_IN]) && lexer->lookahead == '!') {
+        advance(lexer);
+        // Past a `!` that starts no such operator, a comment must not be scanned as a token that starts with the `!`.
+        return scan_negated_operator(lexer, valid_symbols);
     }
 
     if (valid_symbols[IN]) {
@@ -1749,15 +1736,18 @@ static bool scan_prefix_sign(TSLexer *lexer) {
     return lexer->lookahead != '=' && (sign != '-' || lexer->lookahead != '>');
 }
 
-static bool scan_full_destructuring_start(TSLexer *lexer) {
+// Scans the rest of `!is` or `!in` after its `!`.
+static bool scan_negated_operator(TSLexer *lexer, const bool *valid_symbols) {
+    if (lexer->lookahead != 'i') return false;
     advance(lexer);
-    if (!scan_whitespace_and_comments(lexer, true, false) || lexer->lookahead != 'v') return false;
+    int32_t c = lexer->lookahead;
+    if (c != 's' && c != 'n') return false;
     advance(lexer);
-    if (lexer->lookahead != 'a') return false;
-    advance(lexer);
-    if (lexer->lookahead != 'l' && lexer->lookahead != 'r') return false;
-    advance(lexer);
-    return !is_identifier_part(lexer->lookahead);
+    enum TokenType token = c == 's' ? NOT_IS : NOT_IN;
+    if (!valid_symbols[token] || is_identifier_part(lexer->lookahead)) return false;
+    lexer->mark_end(lexer);
+    lexer->result_symbol = token;
+    return true;
 }
 
 // Scans the annotations and modifiers of a primary constructor, starting with an annotation, and its `constructor`,
