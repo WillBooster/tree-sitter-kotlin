@@ -24,8 +24,9 @@ const PREC = {
   POSTFIX: 14,
 };
 
-// Outside strings and comments, Kotlin allows no other non-ASCII characters than letters and digits, so listing those
-// would only grow the lexer. The scanner's `is_identifier_start` and `is_identifier_part` accept the same characters.
+// Outside strings, character literals, comments and backquoted names, Kotlin allows no other non-ASCII characters than
+// letters and digits, so listing those would only grow the lexer. The scanner's `is_identifier_start` and
+// `is_identifier_part` accept the same characters.
 const PLAIN_NAME = /[a-zA-Z_\u{AA}-\u{10FFFF}][a-zA-Z_0-9\u{AA}-\u{10FFFF}]*/u;
 
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
