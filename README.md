@@ -76,7 +76,7 @@ In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-
 package is tested and fuzzed with. Use version 56.0.0 or later:
 
 ```sh
-cargo add willbooster-tree-sitter@57.0.0 --rename tree-sitter
+cargo add willbooster-tree-sitter@58.0.3 --rename tree-sitter
 cargo add willbooster-tree-sitter-kotlin --rename tree-sitter-kotlin
 ```
 

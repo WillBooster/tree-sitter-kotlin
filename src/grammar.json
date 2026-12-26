@@ -7023,29 +7023,8 @@
                 {
                   "type": "REPEAT1",
                   "content": {
-                    "type": "PREC_RIGHT",
-                    "value": 0,
-                    "content": {
-                      "type": "SEQ",
-                      "members": [
-                        {
-                          "type": "SYMBOL",
-                          "name": "catch_block"
-                        },
-                        {
-                          "type": "CHOICE",
-                          "members": [
-                            {
-                              "type": "SYMBOL",
-                              "name": "_try_continuation_position"
-                            },
-                            {
-                              "type": "BLANK"
-                            }
-                          ]
-                        }
-                      ]
-                    }
+                    "type": "SYMBOL",
+                    "name": "catch_block"
                   }
                 },
                 {
@@ -7123,41 +7102,15 @@
       ]
     },
     "finally_block": {
-      "type": "CHOICE",
+      "type": "SEQ",
       "members": [
         {
-          "type": "PREC",
-          "value": 1,
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_try_continuation_position"
-              },
-              {
-                "type": "STRING",
-                "value": "finally"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "block"
-              }
-            ]
-          }
+          "type": "STRING",
+          "value": "finally"
         },
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "STRING",
-              "value": "finally"
-            },
-            {
-              "type": "SYMBOL",
-              "name": "block"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "block"
         }
       ]
     },
@@ -8627,8 +8580,8 @@
       "name": "_companion_name_position"
     },
     {
-      "type": "SYMBOL",
-      "name": "_try_continuation_position"
+      "type": "STRING",
+      "value": "finally"
     },
     {
       "type": "SYMBOL",

@@ -40,7 +40,7 @@ enum TokenType {
     UNSEPARATED_MEMBER_START,
     INFIX_POSITION,
     COMPANION_NAME_POSITION,
-    TRY_CONTINUATION_POSITION,
+    FINALLY,
     IMPORT_END,
     IMPORT_CONTINUE,
     RETURN_VALUE_POSITION,
@@ -1540,7 +1540,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                     return !scan_type_constraint_start(lexer);
                 }
                 else if (index == 9 || index == 10) {
-                    if (error_recovery || !valid_symbols[TRY_CONTINUATION_POSITION]) return true;
+                    if (error_recovery || !valid_symbols[FINALLY]) return true;
                     if (index == 9) return !scan_catch_parameter_start(lexer);
                     return !skip_whitespace_and_comments(lexer, true) || lexer->lookahead != '{';
                 }

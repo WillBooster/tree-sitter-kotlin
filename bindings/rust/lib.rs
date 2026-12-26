@@ -17,7 +17,7 @@
 //! The supported [willbooster-tree-sitter] runtime is version 56.0.0 or later; the upstream
 //! tree-sitter runtime and WillBooster runtimes prior to 56 reject the parser.
 //!
-//! [`Parser`]: https://docs.rs/willbooster-tree-sitter/57.0.0/tree_sitter/struct.Parser.html
+//! [`Parser`]: https://docs.rs/willbooster-tree-sitter/58.0.3/tree_sitter/struct.Parser.html
 //! [willbooster-tree-sitter]: https://crates.io/crates/willbooster-tree-sitter
 //! [tree-sitter]: https://tree-sitter.github.io/
 
