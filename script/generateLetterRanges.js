@@ -29,7 +29,7 @@ function findBoundaries(members) {
   let firstUnassigned;
   for (let codePoint = 0x80; codePoint <= maxCodePoint; codePoint++) {
     const character = String.fromCodePoint(codePoint);
-    if (/^[\p{Cn}\p{Co}\p{Cs}]$/u.test(character)) {
+    if (/^[\p{Cn}\p{Cs}]$/u.test(character)) {
       firstUnassigned ??= codePoint;
       continue;
     }

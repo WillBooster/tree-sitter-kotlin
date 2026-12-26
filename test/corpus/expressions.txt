@@ -3224,7 +3224,7 @@ fun f() {
 Template names end before a character that is not a letter or digit
 ================================================================================
 
-val größe = "$größe€ $this— $価格、$x५" + """$größe€ $this—""" + $$"$$größe€ $$this—" + $$"""$$größe€ $$this—"""
+val größe = "$größe€ $this— $価格、$x५ $a" + """$größe€ $this—""" + $$"$$größe€ $$this—" + $$"""$$größe€ $$this—"""
 
 --------------------------------------------------------------------------------
 
@@ -3246,7 +3246,11 @@ val größe = "$größe€ $this— $価格、$x५" + """$größe€ $this—""
               (identifier))
             (string_content)
             (interpolation
-              (identifier)))
+              (identifier))
+            (string_content)
+            (interpolation
+              (identifier))
+            (string_content))
           (multiline_string_literal
             (interpolation
               (identifier))
