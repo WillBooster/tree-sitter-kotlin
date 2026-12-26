@@ -24,6 +24,11 @@ const PREC = {
   POSTFIX: 14,
 };
 
+// Outside strings, character literals, comments and backquoted names, Kotlin allows no other non-ASCII characters than
+// letters and digits, so listing those would only grow the lexer. The scanner's `is_identifier_start` and
+// `is_identifier_part` accept the same characters.
+const PLAIN_NAME = /[a-zA-Z_\u{AA}-\u{10FFFF}][a-zA-Z_0-9\u{AA}-\u{10FFFF}]*/u;
+
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'kotlin',
@@ -113,8 +118,11 @@ module.exports = grammar({
     sym('_top_level_statement_end'),
     // empty: it ends a context list of types among modifiers, except directly in a statement list (see `modifiers`)
     sym('_context_end'),
-    // a hard keyword other than `this` right after the `$` of a string template (see `_template_name`)
+    // The word right after the `$` of a string template: a hard keyword other than `this` (see `_template_name`), `this`,
+    // or a name. Unlike `PLAIN_NAME`, it ends before a character such as the `€` of `"$price€"`.
     sym('_keyword_reference'),
+    sym('_this_reference'),
+    sym('_plain_template_name'),
     // never scanned: see `_template_name`
     sym('_keyword_reference_end'),
     sym('_separated_member_start'),
@@ -1032,13 +1040,11 @@ module.exports = grammar({
 
     interpolation: ($) => choice(seq('$', $._template_name), seq('${', $.expression, '}')),
 
-    // Immediate so that it outranks the string content that would otherwise absorb the name. As in Kotlin, `$this`
-    // refers to `this`: with the same token precedence as the name pattern, the string token wins a match of equal
-    // length (without its `prec(2)`, `$this` lexes as a name again), while a longer name such as `$thisX` still wins.
     _template_name: ($) =>
       choice(
-        alias(token.immediate(prec(2, choice(/[\p{L}_][\p{L}_\p{Nd}]*/u, /`[^\r\n`]+`/))), $.identifier),
-        alias(token.immediate(prec(2, 'this')), $.this_expression),
+        // Immediate so that it outranks the string content that would otherwise absorb the name.
+        alias(choice(sym('_plain_template_name'), token.immediate(prec(2, /`[^\r\n`]+`/))), $.identifier),
+        alias(sym('_this_reference'), $.this_expression),
         // As in Kotlin, another hard keyword after `$` is an error: the scanner lexes it, and the grammar then expects
         // `_keyword_reference_end`, which is never scanned. The first alias keeps a name required in `interpolation`; the
         // second makes the end visible when error recovery inserts it as missing, which a hidden token would not be.
@@ -1093,11 +1099,11 @@ module.exports = grammar({
 
     qualified_identifier: ($) => seq($.identifier, repeat(seq('.', $.identifier))),
 
-    label: () => token(/[\p{L}_][\p{L}_\p{Nd}]*@/u),
+    label: () => token(seq(PLAIN_NAME, '@')),
 
     _identifier: ($) => choice($.identifier, $._reserved_identifier),
 
-    identifier: () => token(choice(/[\p{L}_][\p{L}_\p{Nd}]*/u, /`[^\r\n`]+`/)),
+    identifier: () => token(choice(PLAIN_NAME, /`[^\r\n`]+`/)),
 
     _reserved_identifier: ($) =>
       alias(

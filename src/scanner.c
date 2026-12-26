@@ -33,6 +33,8 @@ enum TokenType {
     TOP_LEVEL_STATEMENT_END,
     CONTEXT_END,
     KEYWORD_REFERENCE,
+    THIS_REFERENCE,
+    PLAIN_TEMPLATE_NAME,
     KEYWORD_REFERENCE_END,
     SEPARATED_MEMBER_START,
     UNSEPARATED_MEMBER_START,
@@ -93,12 +95,11 @@ static bool scan_word(TSLexer *lexer, const char *const word) {
     return true;
 }
 
-// Any non-ASCII character may be a letter. `iswalpha` depends on the locale, so native and Wasm parsers would differ.
-static inline bool is_identifier_part(int32_t c) {
-    return c > 0x7f || is_digit(c) || is_ascii_alpha(c) || c == '_';
-}
+// The same characters as in the grammar's `PLAIN_NAME`.
+static inline bool is_identifier_start(int32_t c) { return c >= 0xaa || is_ascii_alpha(c) || c == '_'; }
 
-static inline bool is_identifier_start(int32_t c);
+static inline bool is_identifier_part(int32_t c) { return is_identifier_start(c) || is_digit(c); }
+
 static bool find_word(const char *word, const char (*words)[MAX_WORD_SIZE], uint8_t *index);
 
 static bool scan_words(TSLexer *lexer, const char (*words)[MAX_WORD_SIZE], char scanned_word[MAX_WORD_SIZE],
@@ -147,26 +148,37 @@ static const char DECLARATION_KEYWORDS[][MAX_WORD_SIZE] = {
     "fun", "val", "var", "class", "interface", "object", "typealias", "",
 };
 
-static uint32_t unicode_name_flags(int32_t c);
+static bool is_in_ranges(const uint16_t *boundaries, unsigned length, uint16_t c);
 
-static bool is_letter(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_ascii_alpha(c) : (unicode_name_flags(c) & NAME_LETTER_FLAG) != 0;
-}
+#define IN_RANGES(boundaries, c) is_in_ranges(boundaries, sizeof(boundaries) / sizeof((boundaries)[0]), (uint16_t)(c))
 
+// The name in a string's template ends before any other character, which valid code may have there (`"$price€"`).
 static bool is_template_name_part(int32_t c) {
-    return (uint32_t)c < 0x80 ? is_digit(c) || is_ascii_alpha(c) || c == '_' : (unicode_name_flags(c) & NAME_PART_FLAG) != 0;
+    if (c < 0x80) return is_identifier_part(c);
+    if (c < 0x10000) return IN_RANGES(LETTER_OR_DIGIT_BOUNDARIES_0, c);
+    // The planes from U+20000 on hold only ideographs, up to the tags and variation selectors at U+E0000.
+    return c < 0x20000 ? IN_RANGES(LETTER_OR_DIGIT_BOUNDARIES_1, c) : c < 0xe0000;
 }
 
-static uint32_t unicode_name_flags(int32_t c) {
-    uint32_t block = (uint32_t)c / NAME_BLOCK_LENGTH;
-    uint32_t page = block / NAME_BLOCKS_PER_PAGE;
-    if (page >= sizeof(NAME_PAGE_IDS) / sizeof(NAME_PAGE_IDS[0])) return 0;
-    uint32_t page_id = NAME_PAGE_IDS[page];
-    uint32_t block_id = NAME_BLOCK_IDS[page_id * NAME_BLOCKS_PER_PAGE + block % NAME_BLOCKS_PER_PAGE];
-    return NAME_BLOCKS[block_id] >> (((uint32_t)c % NAME_BLOCK_LENGTH) * NAME_BITS_PER_CHARACTER);
+static bool is_template_name_start(int32_t c) {
+    bool digit = c < 0x10000 ? is_digit(c) || IN_RANGES(DIGIT_BOUNDARIES_0, c)
+                             : c < 0x20000 && IN_RANGES(DIGIT_BOUNDARIES_1, c);
+    return is_template_name_part(c) && !digit;
 }
 
-static inline bool is_identifier_start(int32_t c) { return is_letter(c) || c == '_'; }
+static bool is_in_ranges(const uint16_t *boundaries, unsigned length, uint16_t c) {
+    unsigned low = 0;
+    while (length > 0) {
+        unsigned half = length / 2;
+        if (boundaries[low + half] <= c) {
+            low += half + 1;
+            length -= half + 1;
+        } else {
+            length = half;
+        }
+    }
+    return low % 2 == 1;
+}
 
 // Skips modifier words, leaving the next word, if any, in `scanned_word`. Returns whether it skipped any.
 static bool skip_modifier_words(TSLexer *lexer, char scanned_word[MAX_WORD_SIZE], bool all) {
@@ -486,21 +498,19 @@ static const char TEMPLATE_KEYWORDS[][MAX_WORD_SIZE] = {
 
 static bool is_template_keyword(const char *word);
 
-// Scans a hard keyword other than `this` right after the `$` of a template, as a whole identifier.
-static bool scan_template_keyword(TSLexer *lexer) {
+// Scans the word right after the `$` of a template.
+static bool scan_template_name(TSLexer *lexer) {
+    if (!is_template_name_start(lexer->lookahead)) return false;
     char word[MAX_WORD_SIZE] = {0};
-    for (uint8_t i = 0; i < MAX_WORD_SIZE - 1 && is_template_name_part(lexer->lookahead); i++) {
-        if (lexer->lookahead > 0x7f) {
-            return false;
-        }
-        word[i] = (char)lexer->lookahead;
+    for (unsigned i = 0; is_template_name_part(lexer->lookahead); i++) {
+        // No keyword has a non-ASCII character or fills the buffer.
+        if (i < MAX_WORD_SIZE - 1) word[i] = lexer->lookahead > 0x7f ? '?' : (char)lexer->lookahead;
         advance(lexer);
     }
-    if (is_template_name_part(lexer->lookahead) || !is_template_keyword(word)) {
-        return false;
-    }
     lexer->mark_end(lexer);
-    lexer->result_symbol = KEYWORD_REFERENCE;
+    lexer->result_symbol = is_template_keyword(word) ? KEYWORD_REFERENCE
+                           : streq(word, "this")     ? THIS_REFERENCE
+                                                     : PLAIN_TEMPLATE_NAME;
     return true;
 }
 
@@ -978,7 +988,7 @@ static bool scan_multi_dollar_run(Scanner *scanner, TSLexer *lexer, unsigned dol
     }
     bool braced = lexer->lookahead == '{';
     bool backtick = lexer->lookahead == '`';
-    if (run < dollar_count || !(is_identifier_start(lexer->lookahead) || braced || backtick)) {
+    if (run < dollar_count || !(is_template_name_start(lexer->lookahead) || braced || backtick)) {
         *has_content = true;
         return false;
     }
@@ -1148,9 +1158,9 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
         scanner->separated_members[i / 8] |= (uint8_t)((unsigned)separated << (i % 8));
         return true;
     }
-    if (valid_symbols[KEYWORD_REFERENCE] && !error_recovery) {
+    if (valid_symbols[PLAIN_TEMPLATE_NAME] && !error_recovery) {
         scanner->after_short_template = after_short_template;
-        return scan_template_keyword(lexer);
+        return scan_template_name(lexer);
     }
     if (!error_recovery && valid_symbols[CONTEXT_END] && !in_statements(scanner)) {
         lexer->mark_end(lexer);
@@ -1202,7 +1212,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
                         lexer->mark_end(lexer);
                         return !scan_backtick_name(lexer);
                     }
-                    if (is_identifier_start(lexer->lookahead) || lexer->lookahead == '{') {
+                    if (is_template_name_start(lexer->lookahead) || lexer->lookahead == '{') {
                         return did_advance;
                     }
                     did_advance = true;
@@ -2016,7 +2026,7 @@ static bool scan_type_constraint_start(TSLexer *lexer) {
             return false;
         }
     } else if (is_identifier_start(lexer->lookahead)) {
-        while (is_template_name_part(lexer->lookahead)) {
+        while (is_identifier_part(lexer->lookahead)) {
             skip(lexer);
         }
     } else {

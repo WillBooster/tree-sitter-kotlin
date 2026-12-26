@@ -3219,3 +3219,55 @@ fun f() {
             (range_test
               (identifier))
             (number_literal)))))))
+
+================================================================================
+Template names end before a character that is not a letter or digit
+================================================================================
+
+val größe = "$größe€$this—$価格、$x५$a" + """$größe€$this—""" + $$"$$größe€$$this—" + $$"""$$größe€$$this—"""
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (property_declaration
+    (variable_declaration
+      (identifier))
+    (binary_expression
+      (binary_expression
+        (binary_expression
+          (string_literal
+            (interpolation
+              (identifier))
+            (string_content)
+            (interpolation
+              (this_expression))
+            (string_content)
+            (interpolation
+              (identifier))
+            (string_content)
+            (interpolation
+              (identifier))
+            (interpolation
+              (identifier))
+            (string_content))
+          (multiline_string_literal
+            (interpolation
+              (identifier))
+            (string_content)
+            (interpolation
+              (this_expression))
+            (string_content)))
+        (string_literal
+          (interpolation
+            (identifier))
+          (string_content)
+          (interpolation
+            (this_expression))
+          (string_content)))
+      (multiline_string_literal
+        (interpolation
+          (identifier))
+        (string_content)
+        (interpolation
+          (this_expression))
+        (string_content)))))
