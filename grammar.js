@@ -272,7 +272,7 @@ module.exports = grammar({
           choice('val', 'var'),
           optional(sym('_separated_member_start')),
           optional($.type_parameters),
-          optional(seq(optional($.type_modifiers), $._receiver_type, '.')),
+          optional(seq(optional($.type_modifiers), $._receiver)),
           choice($.variable_declaration, $.multi_variable_declaration),
           optional($.type_constraints),
           optional(
@@ -370,21 +370,19 @@ module.exports = grammar({
           'fun',
           optional(sym('_unseparated_member_start')),
           optional($.type_parameters),
-          optional(seq(optional($.type_modifiers), $._receiver_type, '.')),
+          optional(seq(optional($.type_modifiers), $._receiver)),
           field('name', $._identifier),
-          $.function_value_parameters,
-          optional(seq(':', $.type)),
-          optional($.type_constraints),
+          $._function_signature,
           optional($.function_body)
         )
       ),
 
-    function_value_parameters: ($) =>
-      seq(
-        '(',
-        optionalCommaSep1(seq(optional($.parameter_modifiers), $.parameter, optional(seq('=', $.expression)))),
-        ')'
-      ),
+    _function_signature: ($) =>
+      seq($.function_value_parameters, optional(seq(':', $.type)), optional($.type_constraints)),
+
+    function_value_parameters: ($) => seq('(', optionalCommaSep1($._function_parameter), ')'),
+
+    _function_parameter: ($) => seq(optional($.parameter_modifiers), $.parameter, optional(seq('=', $.expression))),
 
     // Only the parameters of an anonymous function may omit their type, but the compiler rejects the others anyway.
     parameter: ($) => seq($._identifier, optional(seq(':', $.type))),
@@ -636,23 +634,21 @@ module.exports = grammar({
 
     non_nullable_type: ($) => seq($.user_type, '&', $.user_type),
 
+    _receiver: ($) => seq($._receiver_type, '.'),
+
     _receiver_type: ($) => choice($.user_type, $.parenthesized_type, $.nullable_type),
 
     // `a<B>(c)` also reads as comparisons (`a < B > (c)`). As in Kotlin, a `<` starts type arguments where they can be
     // read to their `>`, which the scanner tells.
-    type_arguments: ($) =>
-      seq(alias(sym('_type_arguments_start'), '<'), commaSep1($.type_projection), optional(','), '>'),
+    type_arguments: ($) => seq(alias(sym('_type_arguments_start'), '<'), $._projections, '>'),
+
+    _projections: ($) => seq(commaSep1($.type_projection), optional(',')),
 
     type_projection: ($) => choice(seq(repeat($.variance_modifier), $.type), '*'),
 
-    function_type: ($) =>
-      seq(
-        optional($.context_parameters),
-        optional(seq($._receiver_type, '.')),
-        $.function_type_parameters,
-        '->',
-        $.type
-      ),
+    function_type: ($) => seq($._function_type_head, '->', $.type),
+
+    _function_type_head: ($) => seq(optional($.context_parameters), optional($._receiver), $.function_type_parameters),
 
     // Context parameters (`context(scope: Scope)`, Kotlin 2.2) and the older context receivers (`context(Scope)`).
     context_parameters: ($) => seq('context', $._type_list),
@@ -849,10 +845,8 @@ module.exports = grammar({
         seq(
           optional($.context_parameters),
           'fun',
-          optional(seq(optional($.type_modifiers), $._receiver_type, '.')),
-          $.function_value_parameters,
-          optional(seq(':', $.type)),
-          optional($.type_constraints),
+          optional(seq(optional($.type_modifiers), $._receiver)),
+          $._function_signature,
           $.function_body
         )
       ),
