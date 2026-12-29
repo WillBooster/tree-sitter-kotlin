@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-# Parses real-world Kotlin files cloned into examples/ and rewrites script/known-failures.txt, the list of
-# files that fail to parse. With --check, fails instead when that list would change.
-
 set -euo pipefail
 
 check=false
@@ -10,10 +7,7 @@ if [[ ${1-} == --check ]]; then
   check=true
 fi
 
-# Each example repository is pinned to a commit so that the list of failures changes only with the grammar.
-# Moving a pin requires running this script without --check to update the list. The checkouts under
-# examples/ belong to this script: local changes there are discarded so that the pinned files are parsed.
-# The hosts occasionally answer with a server error, so each fetch is retried in place.
+# The checkouts under examples/ belong to this script. Local edits there are discarded.
 clone() {
   local dir=examples/$1 url=$2 commit=$3
   shift 3
@@ -22,14 +16,12 @@ clone() {
     git init -q "$dir"
   fi
   if [[ $# -gt 0 ]]; then
-    if git -C "$dir" remote get-url origin > /dev/null 2>&1; then
-      git -C "$dir" remote set-url origin "$url"
-    else
-      git -C "$dir" remote add origin "$url"
-    fi
+    git -C "$dir" config remote.origin.url "$url"
     git -C "$dir" sparse-checkout set --no-cone "$@"
     set -- --filter=blob:none origin
   else
+    # Fetching all Kotlin blobs in a second request costs more time than a single shallow fetch.
+    git -C "$dir" sparse-checkout set --no-cone '*.kt'
     set -- "$url"
   fi
   if [[ $(git -C "$dir" rev-parse HEAD 2> /dev/null) != "$commit" ]]; then
@@ -44,8 +36,9 @@ clone() {
       fi
       sleep $((attempt * 15))
     done
+  else
+    git -C "$dir" reset -q --hard
   fi
-  git -C "$dir" reset -q --hard
   git -C "$dir" clean -q -ffdx
 }
 
