@@ -8584,7 +8584,8 @@
     "_statements",
     "_identifier",
     "_control_structure_body",
-    "_non_function_type"
+    "_non_function_type",
+    "_class_member_with_separator"
   ],
   "supertypes": [
     "class_member_declaration",

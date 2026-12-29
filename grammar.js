@@ -153,7 +153,13 @@ module.exports = grammar({
   // The scanner returns it only before the brace that it found at `_delegation_start`.
   mergeableExternals: () => [sym('_delegation_end')],
 
-  inline: ($) => [$._statements, $._identifier, $._control_structure_body, $._non_function_type],
+  inline: ($) => [
+    $._statements,
+    $._identifier,
+    $._control_structure_body,
+    $._non_function_type,
+    $._class_member_with_separator,
+  ],
 
   precedences: ($) => [
     [$.block, $.lambda_literal],

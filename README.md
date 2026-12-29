@@ -28,7 +28,7 @@ recovery produces may change; such changes are released as new major versions.
 
 The npm package ships `tree-sitter-kotlin.wasm` for
 [@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter), which runs in Node.js, Bun,
-browsers, and Cloudflare Workers. The supported runtime is `@willbooster/web-tree-sitter` version 56.0.0 or later; the upstream Tree-sitter runtime and WillBooster runtimes prior to 56 reject this parser.
+browsers, and Cloudflare Workers. Use `@willbooster/web-tree-sitter` version 60.0.3 or later. The upstream Tree-sitter runtime and earlier WillBooster runtimes reject this parser.
 
 In Node.js and Bun:
 
@@ -73,10 +73,10 @@ The package also ships the node types in `src/node-types.json`.
 
 In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-kotlin) and on
 [willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter), the runtime with the matching ABI that this
-package is tested and fuzzed with. Use version 56.0.0 or later:
+package is tested and fuzzed with. Use version 60.0.3 or later.
 
 ```sh
-cargo add willbooster-tree-sitter@58.0.3 --rename tree-sitter
+cargo add willbooster-tree-sitter@61.0.5 --rename tree-sitter
 cargo add willbooster-tree-sitter-kotlin --rename tree-sitter-kotlin
 ```
 
