@@ -5,13 +5,11 @@ import { Language, Parser } from '@willbooster/web-tree-sitter';
 import { expect, test } from 'vitest';
 
 const Root = path.join(import.meta.dirname, '../..');
-// The Wasm build is the one the package ships.
 const WasmPath = path.join(Root, 'tree-sitter-kotlin.wasm');
 await Parser.init();
 const parser = new Parser();
 parser.setLanguage(await Language.load(WasmPath));
 
-// The tests load the existing Wasm build, so a check against a stale one would miss an edit that restores the slowdown.
 test('uses a Wasm build built from the current parser', () => {
   const sources = ['tree-sitter.json', 'grammar.js', 'src/parser.c', 'src/scanner.c', 'src/tree_sitter/parser.h'].map(
     (name) => fs.statSync(path.join(Root, name)).mtimeMs
@@ -22,16 +20,6 @@ test('uses a Wasm build built from the current parser', () => {
   ).toBe(false);
 });
 
-// Consumers parse files being edited, so recovering from many errors must stay linear: ten times the lines take about
-// ten times as long, against a hundred times for quadratic recovery. The ratio catches a cost that grows faster than
-// the input even on a slow CI runner; it would pass a parser that is uniformly slower, so the larger parse also has a
-// generous ceiling, about 35 times the 0.15 s of CPU time it takes here. The parses are timed in the CPU time of the
-// thread that runs them: wall-clock time is inflated unevenly by the test files running alongside, and the process's
-// CPU time also counts the engine's background threads, which compile the Wasm build and collect garbage during the
-// parses. With process CPU time, the ratio of 1,000 to 10,000 lines ranged from 7 to 25 locally, and that of 2,000 to
-// 20,000 lines reached 24 on a CI runner. With thread CPU time, 2,000 and 20,000 lines measured after warm-up parses
-// and in alternation, each keeping its fastest run, give 9.8 to 11.7 locally; 18 leaves a margin over that and fails
-// for growth faster than about n^1.25.
 test('recovers from an error on each line in linear time', { timeout: 60_000 }, () => {
   expectLinearTime((count) => '$ a\n'.repeat(count), 2000);
 });
@@ -69,19 +57,27 @@ function expectLinearTime(createSource: (count: number) => string, count: number
   const large = createSource(count * 10);
   parseCpuTime(large, repetitions);
   parseCpuTime(large, repetitions);
+  const growthLimit = 18;
+  const cpuLimitMicros = 5_000_000;
   let smallFastest = Infinity;
   let largeFastest = Infinity;
-  for (let run = 0; run < 5; run++) {
+  let largeRuns = 0;
+  for (let smallRuns = 1; smallRuns <= 5; smallRuns++) {
     smallFastest = Math.min(smallFastest, parseCpuTime(small, repetitions));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large, repetitions));
+    // A faster small sample can invalidate a pass. Save skipped large samples for that case.
+    while (largeRuns < smallRuns) {
+      if (largeFastest / smallFastest < growthLimit && largeFastest / repetitions < cpuLimitMicros) break;
+      largeFastest = Math.min(largeFastest, parseCpuTime(large, repetitions));
+      largeRuns++;
+    }
   }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  // process.threadCpuUsage reports microseconds.
-  expect(largeFastest / repetitions).toBeLessThan(5_000_000);
+  expect(largeFastest / smallFastest).toBeLessThan(growthLimit);
+  expect(largeFastest / repetitions).toBeLessThan(cpuLimitMicros);
 }
 
 function parseCpuTime(source: string, repetitions = 1): number {
   const trees = [];
+  // Process CPU time includes background Wasm compilation and garbage collection, which can skew the ratio above 24.
   const start = process.threadCpuUsage();
   for (let i = 0; i < repetitions; i++) {
     trees.push(parser.parse(source));
