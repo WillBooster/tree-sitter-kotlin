@@ -46,8 +46,6 @@ module.exports = grammar({
     [$._positional_destructuring_entry, $.primary_expression],
     [$._named_destructuring_entry, $.primary_expression],
     [$._named_destructuring_entry, $._simple_user_type],
-    [$._mutable_positional_entry, $._immutable_positional_entry],
-    [$._mutable_named_entry, $._immutable_named_entry],
     [$.if_expression, $.parenthesized_expression],
     [$.class_body, $.enum_class_body],
 
@@ -430,31 +428,20 @@ module.exports = grammar({
     destructuring_declaration: ($) =>
       seq(
         optional($.modifiers),
-        alias($._mutable_destructuring, $.multi_variable_declaration),
+        alias($._binding_destructuring, $.multi_variable_declaration),
         optional(seq('=', $.expression))
       ),
 
-    _mutable_destructuring: ($) =>
+    _binding_destructuring: ($) =>
       choice(
-        seq('(', commaSep1(alias($._mutable_named_entry, $.variable_declaration)), optional(','), ')'),
-        seq('[', commaSep1(alias($._mutable_positional_entry, $.variable_declaration)), optional(','), ']')
+        seq('(', commaSep1(alias($._binding_named_entry, $.variable_declaration)), optional(','), ')'),
+        seq('[', commaSep1(alias($._binding_positional_entry, $.variable_declaration)), optional(','), ']')
       ),
 
-    _mutable_named_entry: ($) =>
+    _binding_named_entry: ($) =>
       seq(choice('val', 'var'), $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier))),
 
-    _mutable_positional_entry: ($) => seq(choice('val', 'var'), $._identifier, optional(seq(':', $.type))),
-
-    _immutable_destructuring: ($) =>
-      choice(
-        seq('(', commaSep1(alias($._immutable_named_entry, $.variable_declaration)), optional(','), ')'),
-        seq('[', commaSep1(alias($._immutable_positional_entry, $.variable_declaration)), optional(','), ']')
-      ),
-
-    _immutable_named_entry: ($) =>
-      seq('val', $._identifier, optional(seq(':', $.type)), optional(seq('=', $._identifier))),
-
-    _immutable_positional_entry: ($) => seq('val', $._identifier, optional(seq(':', $.type))),
+    _binding_positional_entry: ($) => seq(choice('val', 'var'), $._identifier, optional(seq(':', $.type))),
 
     property_delegate: ($) => seq('by', $.expression),
 
@@ -497,7 +484,7 @@ module.exports = grammar({
           choice(
             $.variable_declaration,
             $.multi_variable_declaration,
-            alias($._immutable_destructuring, $.multi_variable_declaration)
+            alias($._binding_destructuring, $.multi_variable_declaration)
           ),
           'in',
           $.expression,
@@ -842,7 +829,7 @@ module.exports = grammar({
 
     _destructuring_lambda_parameter: ($) =>
       seq(
-        choice($._multi_variable_declaration, $._immutable_destructuring),
+        choice($._multi_variable_declaration, $._binding_destructuring),
         optional(seq(alias(sym('_destructuring_type_start'), ':'), field('type', $.type)))
       ),
 

@@ -1281,17 +1281,24 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
     if (valid_symbols[SEMI] || can_end_delegation) {
         // Both tokens are empty and end where the previous token does.
         lexer->mark_end(lexer);
-        while (is_space(lexer->lookahead)) {
-            saw_newline = saw_newline || lexer->lookahead == '\n' || lexer->lookahead == '\r';
-            saw_space = true;
-            skip(lexer);
-        }
-        // As in Kotlin, a `{` right after a delegation expression in a class header starts the class body, never a
-        // trailing lambda of the expression.
-        if (can_end_delegation && lexer->lookahead == '{') {
-            lexer->result_symbol = DELEGATION_END;
-            return true;
-        }
+    }
+    while (is_space(lexer->lookahead)) {
+        saw_newline = saw_newline || lexer->lookahead == '\n' || lexer->lookahead == '\r';
+        saw_space = true;
+        skip(lexer);
+    }
+    // As in Kotlin, a `{` right after a delegation expression in a class header starts the class body, never a
+    // trailing lambda of the expression.
+    if (can_end_delegation && lexer->lookahead == '{') {
+        lexer->result_symbol = DELEGATION_END;
+        return true;
+    }
+
+    if (valid_symbols[DESTRUCTURING_TYPE_START] && !error_recovery && lexer->lookahead == ':') {
+        advance(lexer);
+        lexer->mark_end(lexer);
+        lexer->result_symbol = DESTRUCTURING_TYPE_START;
+        return has_destructuring_parameter_arrow(lexer);
     }
 
     if (valid_symbols[SEMI] && lexer->lookahead == ';') {
@@ -1565,17 +1572,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bo
             default:
                 return true;
         }
-    }
-
-    while (is_space(lexer->lookahead)) {
-        skip(lexer);
-    }
-
-    if (valid_symbols[DESTRUCTURING_TYPE_START] && !error_recovery && lexer->lookahead == ':') {
-        advance(lexer);
-        lexer->mark_end(lexer);
-        lexer->result_symbol = DESTRUCTURING_TYPE_START;
-        return has_destructuring_parameter_arrow(lexer);
     }
 
     if (lexer->lookahead == '<' && valid_symbols[TYPE_ARGUMENTS_START]) {

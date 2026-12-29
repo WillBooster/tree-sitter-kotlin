@@ -83,10 +83,6 @@ test.each(['[first, second]', '[val first, val second]', '(val left = first, val
 );
 
 test.each([
-  'for ([var first, val second] in pairs) {}',
-  'for ((val first, var second) in pairs) {}',
-  'pairs.forEach { [var first, val second] -> first }',
-  'pairs.forEach { (val first, var second) -> first }',
   '[val first = member, val second] = pair',
   '(val @Ann first, val second) = pair',
   '[val first, second] = pair',

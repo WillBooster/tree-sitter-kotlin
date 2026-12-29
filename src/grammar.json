@@ -2016,7 +2016,7 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_mutable_destructuring"
+            "name": "_binding_destructuring"
           },
           "named": true,
           "value": "multi_variable_declaration"
@@ -2044,7 +2044,7 @@
         }
       ]
     },
-    "_mutable_destructuring": {
+    "_binding_destructuring": {
       "type": "CHOICE",
       "members": [
         {
@@ -2061,7 +2061,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_mutable_named_entry"
+                    "name": "_binding_named_entry"
                   },
                   "named": true,
                   "value": "variable_declaration"
@@ -2079,7 +2079,7 @@
                         "type": "ALIAS",
                         "content": {
                           "type": "SYMBOL",
-                          "name": "_mutable_named_entry"
+                          "name": "_binding_named_entry"
                         },
                         "named": true,
                         "value": "variable_declaration"
@@ -2121,7 +2121,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_mutable_positional_entry"
+                    "name": "_binding_positional_entry"
                   },
                   "named": true,
                   "value": "variable_declaration"
@@ -2139,7 +2139,7 @@
                         "type": "ALIAS",
                         "content": {
                           "type": "SYMBOL",
-                          "name": "_mutable_positional_entry"
+                          "name": "_binding_positional_entry"
                         },
                         "named": true,
                         "value": "variable_declaration"
@@ -2169,7 +2169,7 @@
         }
       ]
     },
-    "_mutable_named_entry": {
+    "_binding_named_entry": {
       "type": "SEQ",
       "members": [
         {
@@ -2233,7 +2233,7 @@
         }
       ]
     },
-    "_mutable_positional_entry": {
+    "_binding_positional_entry": {
       "type": "SEQ",
       "members": [
         {
@@ -2248,220 +2248,6 @@
               "value": "var"
             }
           ]
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_identifier"
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": ":"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "type"
-                }
-              ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
-    "_immutable_destructuring": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "STRING",
-              "value": "("
-            },
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_immutable_named_entry"
-                  },
-                  "named": true,
-                  "value": "variable_declaration"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "STRING",
-                        "value": ","
-                      },
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "_immutable_named_entry"
-                        },
-                        "named": true,
-                        "value": "variable_declaration"
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": ","
-                },
-                {
-                  "type": "BLANK"
-                }
-              ]
-            },
-            {
-              "type": "STRING",
-              "value": ")"
-            }
-          ]
-        },
-        {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "STRING",
-              "value": "["
-            },
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_immutable_positional_entry"
-                  },
-                  "named": true,
-                  "value": "variable_declaration"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "STRING",
-                        "value": ","
-                      },
-                      {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "_immutable_positional_entry"
-                        },
-                        "named": true,
-                        "value": "variable_declaration"
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": ","
-                },
-                {
-                  "type": "BLANK"
-                }
-              ]
-            },
-            {
-              "type": "STRING",
-              "value": "]"
-            }
-          ]
-        }
-      ]
-    },
-    "_immutable_named_entry": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "val"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_identifier"
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": ":"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "type"
-                }
-              ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "STRING",
-                  "value": "="
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "_identifier"
-                }
-              ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        }
-      ]
-    },
-    "_immutable_positional_entry": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "val"
         },
         {
           "type": "SYMBOL",
@@ -2940,7 +2726,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_immutable_destructuring"
+                  "name": "_binding_destructuring"
                 },
                 "named": true,
                 "value": "multi_variable_declaration"
@@ -5847,7 +5633,7 @@
             },
             {
               "type": "SYMBOL",
-              "name": "_immutable_destructuring"
+              "name": "_binding_destructuring"
             }
           ]
         },
@@ -8251,14 +8037,6 @@
     [
       "_named_destructuring_entry",
       "_simple_user_type"
-    ],
-    [
-      "_mutable_positional_entry",
-      "_immutable_positional_entry"
-    ],
-    [
-      "_mutable_named_entry",
-      "_immutable_named_entry"
     ],
     [
       "if_expression",
