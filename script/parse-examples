@@ -3,12 +3,39 @@
 set -euo pipefail
 
 check=false
+parallel=false
 if [[ ${1-} == --check ]]; then
   check=true
+  # testCommand can stop the entire process group on timeout or interruption.
+  if [[ ${2-} == --private-process-group ]]; then
+    parallel=true
+  fi
 fi
 
-# The checkouts under examples/ belong to this script. Local edits there are discarded.
+pids=()
 clone() {
+  if [[ $parallel == false ]]; then
+    prepareCheckout "$@"
+    return
+  fi
+  if ((${#pids[@]} == 6)); then
+    waitForCheckouts
+  fi
+  prepareCheckout "$@" &
+  pids+=("$!")
+}
+
+waitForCheckouts() {
+  local pid status=0
+  for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+  done
+  pids=()
+  return "$status"
+}
+
+# The checkouts under examples/ belong to this script. Local edits there are discarded.
+prepareCheckout() {
   local dir=examples/$1 url=$2 commit=$3
   shift 3
   if [[ $(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) != "$(pwd -P)/$dir" ]]; then
@@ -137,6 +164,10 @@ clone mirai https://github.com/mamoe/mirai 283f8840d4682cc30fbdd87c66fe76f6a71ff
 clone lets-plot https://github.com/JetBrains/lets-plot 4e92397b2881d223543768210eff9b3dd4e09199 \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/PlotContext.kt' \
   '/plot-base/src/commonMain/kotlin/org/jetbrains/letsPlot/core/plot/base/tooltip/text/MappingField.kt'
+
+if [[ $parallel == true ]]; then
+  waitForCheckouts
+fi
 
 files=$(mktemp)
 output=$(mktemp)
