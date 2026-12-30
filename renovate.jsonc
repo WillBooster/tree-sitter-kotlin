@@ -3,12 +3,6 @@
   "extends": ["github>WillBooster/willbooster-configs:renovate.jsonc"],
   "packageRules": [
     {
-      // The Wasm tests run on @willbooster/web-tree-sitter, and the Rust tests, the fuzz job, and the CLI that
-      // script/fork-cli provides on willbooster-tree-sitter, the same runtime, so they are updated together.
-      "matchPackageNames": ["@willbooster/web-tree-sitter", "willbooster-tree-sitter"],
-      "groupName": "tree-sitter",
-    },
-    {
       // Cargo's publish-age gate admits willbooster-tree-sitter only seven days after its release, so the npm runtime
       // released from the same commit, which the preset otherwise exempts, waits as long to keep the grouped update in
       // step. For an approved early release, set the exact `=<version>` in Cargo.toml, run
