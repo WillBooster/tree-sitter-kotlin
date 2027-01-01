@@ -6,6 +6,4 @@ cmake = "4.5.2"
 rust = { version = "1.101.0", profile = "minimal", components = ["clippy", "rustfmt"] }
 
 [env]
-# The tree-sitter CLI caches compiled parsers by language name in a directory that every checkout shares, so commands
-# run in this checkout use a cache of its own.
 TREE_SITTER_LIBDIR = "{{config_root}}/.tmp/tree-sitter-lib"
